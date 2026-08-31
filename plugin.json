@@ -1,0 +1,5 @@
+{
+  "name": "agent-recap",
+  "version": "0.1.0",
+  "description": "A branch recap page — commits, file changes and the AI session that produced them, on one timeline."
+}

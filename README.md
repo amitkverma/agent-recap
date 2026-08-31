@@ -47,9 +47,17 @@ cd your-repo
 python3 ~/.claude/skills/agent-recap/scripts/install_hooks.py
 ```
 
-That copies `session-log.py` into `.claude/hooks/` and merges eight entries into `.claude/settings.json`, leaving any settings you already have untouched. Pass `--check` to see what it would do first. Restart Claude Code afterwards.
+It does three things, all idempotent and all safe to re-run:
 
-If you installed as a Claude Code plugin, skip this — `hooks/hooks.json` does it automatically.
+| | |
+|---|---|
+| `.claude/hooks/session-log.py` | the recorder, copied from the skill |
+| `.claude/settings.json` | eight hook entries merged in, your existing hooks kept |
+| `.gitignore` | `.claude/session-logs/` excluded — a log holds the prompt and response text of every turn, and plenty of repos commit their `.claude/` directory |
+
+Pass `--check` to see what it would do first. Restart Claude Code afterwards.
+
+If you installed as a Claude Code plugin, the hooks wire themselves via `hooks/hooks.json` — but still run the script once with `--check`, since only it can add the `.gitignore` rule.
 
 Either way the log only fills from the **next** session onward. There is nothing to recap on a branch that predates the hook.
 

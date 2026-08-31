@@ -1,14 +1,20 @@
 {
   "name": "agent-recap",
-  "version": "0.1.0",
-  "description": "A branch recap page — commits, file changes and the AI session that produced them, on one timeline.",
+  "version": "0.1.1",
+  "description": "A branch recap page \u2014 commits, file changes and the AI session that produced them, on one timeline.",
   "author": {
     "name": "Amit Verma"
   },
   "homepage": "https://github.com/amitkverma/agent-recap",
   "repository": "https://github.com/amitkverma/agent-recap",
   "license": "MIT",
-  "keywords": ["skills", "git", "code-review", "session-log", "recap"],
+  "keywords": [
+    "skills",
+    "git",
+    "code-review",
+    "session-log",
+    "recap"
+  ],
   "skills": "./skills",
   "hooks": "./hooks/hooks.json"
 }

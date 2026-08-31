@@ -7,10 +7,12 @@ something the skill can call for itself -- Claude Code has to invoke it on
 every turn -- so installing the skill is only half the setup, and this script
 is the other half.
 
-It does two things to <project>/.claude/, both idempotent:
+It does three things to <project>, all idempotent:
 
-    hooks/session-log.py    copied from this skill, overwritten when older
-    settings.json           eight hook entries merged in, left alone if present
+    .claude/hooks/session-log.py   copied from this skill, overwritten when older
+    .claude/settings.json          eight hook entries merged in, kept if present
+    .gitignore                     session-logs excluded, since a log holds the
+                                   prompt and response text of every turn
 
 Existing settings are preserved: the file is read, the entries are added to
 whatever hooks are already configured, and everything else is written back
@@ -35,6 +37,8 @@ HOOK_FILENAME = "session-log.py"
 HOOK_COMMAND_PATH = "${CLAUDE_PROJECT_DIR}/.claude/hooks/session-log.py"
 LOG_DIRECTORY_PATH = "${CLAUDE_PROJECT_DIR}/.claude/session-logs"
 COMMIT_MATCHER = "Bash(git commit:*)"
+GITIGNORE_RULE = ".claude/session-logs/"
+GITIGNORE_COMMENT = "# Claude Code session logs — hold prompt and response text"
 HOOK_TIMEOUT_SECONDS = 10
 
 # event -> the matcher and condition that event needs, if any. Every turn is
@@ -138,6 +142,35 @@ def merge_hooks(settings: dict) -> list[str]:
     return added
 
 
+def ignore_session_logs(project_directory: Path) -> bool:
+    """Keep the logs out of git. Returns True when the rule was added.
+
+    A session log is a transcript: every prompt and every reply on that branch.
+    Repos that commit their .claude/ directory would otherwise offer the logs
+    up with everything else, so the rule goes in whether or not .gitignore
+    exists yet.
+    """
+    gitignore_path = project_directory / ".gitignore"
+    existing = gitignore_path.read_text() if gitignore_path.exists() else ""
+
+    for line in existing.splitlines():
+        if line.strip().rstrip("/") == GITIGNORE_RULE.rstrip("/"):
+            return False
+
+    # A blank line separates the rule from whatever is already there; a file
+    # we are creating outright starts at the comment instead.
+    if not existing:
+        preamble = ""
+    elif existing.endswith("\n"):
+        preamble = "\n"
+    else:
+        preamble = "\n\n"
+    gitignore_path.write_text(
+        f"{existing}{preamble}{GITIGNORE_COMMENT}\n{GITIGNORE_RULE}\n"
+    )
+    return True
+
+
 def copy_hook_script(skill_directory: Path, project_directory: Path) -> Path:
     """Put the hook where the settings entries expect to find it."""
     source = skill_directory / "hooks" / HOOK_FILENAME
@@ -176,6 +209,10 @@ def main() -> int:
         added = merge_hooks(settings)
 
         if arguments.check:
+            gitignore_path = project_directory / ".gitignore"
+            rules = gitignore_path.read_text() if gitignore_path.exists() else ""
+            if GITIGNORE_RULE not in rules:
+                print(f"would add {GITIGNORE_RULE} to {gitignore_path}")
             if added:
                 print(f"would add {len(added)} hook(s) to {settings_path}: {', '.join(added)}")
             else:
@@ -183,6 +220,7 @@ def main() -> int:
             return 0
 
         hook_path = copy_hook_script(skill_directory, project_directory)
+        ignored = ignore_session_logs(project_directory)
         if added:
             settings_path.parent.mkdir(parents=True, exist_ok=True)
             settings_path.write_text(json.dumps(settings, indent=2) + "\n")
@@ -194,6 +232,8 @@ def main() -> int:
 
     print(f"hook:     {hook_path}")
     print(f"settings: {settings_path}" + ("" if added else " (already wired)"))
+    if ignored:
+        print(f"gitignore: {GITIGNORE_RULE} added — a session log holds your prompts")
     if added:
         print(f"added:    {', '.join(added)}")
         print("\nStart a new Claude Code session for the hooks to take effect.")

@@ -1,311 +1,207 @@
-const META_LINE = /^(index |old mode |new mode |new file mode |deleted file mode |similarity index |dissimilarity index |rename from |rename to |copy from |copy to |Binary files |GIT binary patch)/;
+import {formatDay} from './format.js';
 
-export const isCommitEntry = (entry) =>
-  Boolean(entry && (entry.intent || entry.files || entry.transcript || entry.diff));
+export const DATA_VERSION = 2;
 
-export function parseTokens(value) {
-  if (value == null || value === '') return 0;
-  if (typeof value === 'number') return Math.max(0, Math.round(value));
-  const match = String(value).replace(/[,\s_]/g, '').match(/^(\d+(?:\.\d+)?)([kmb])?/i);
-  if (!match) return 0;
-  return Math.round(
-    Number(match[1]) * ({k: 1e3, m: 1e6, b: 1e9}[match[2]?.toLowerCase()] || 1),
-  );
-}
-
-export function parseDuration(value) {
-  if (value == null || value === '') return 0;
-  if (typeof value === 'number') return Math.max(0, value * 60);
-
-  let seconds = 0;
-  for (const match of String(value).matchAll(/(\d+(?:\.\d+)?)\s*([a-z]+)?/gi)) {
-    const amount = Number(match[1]);
-    const unit = (match[2] || 'm')[0].toLowerCase();
-    seconds += unit === 'h' ? amount * 3600 : unit === 's' ? amount : amount * 60;
-  }
-  return seconds;
-}
-
-function roundCompact(value) {
-  return String(value >= 100 ? Math.round(value) : Math.round(value * 10) / 10);
-}
-
-export function formatTokens(value) {
-  if (value >= 1e9) return `${roundCompact(value / 1e9)}B`;
-  if (value >= 1e6) return `${roundCompact(value / 1e6)}M`;
-  if (value >= 1e3) return `${roundCompact(value / 1e3)}K`;
-  return String(value || 0);
-}
-
-export function formatDuration(seconds) {
-  if (!seconds) return '';
-  let hours = Math.floor(seconds / 3600);
-  let minutes = Math.round((seconds % 3600) / 60);
-  if (minutes === 60) {
-    hours += 1;
-    minutes = 0;
-  }
-  if (hours && minutes) return `${hours} h ${minutes} min`;
-  if (hours) return `${hours} h`;
-  if (minutes) return `${minutes} min`;
-  return `${Math.round(seconds)} s`;
-}
-
-export function formatTimestamp(value) {
-  if (!value) return '';
-  const timestamp = new Date(value);
-  if (Number.isNaN(timestamp.getTime())) return value;
-  return timestamp.toLocaleString('en-US', {
-    month: 'short',
-    day: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
-}
-
-export function formatDateRange(entries) {
-  const dates = entries.map((entry) => entry.at).filter(Boolean);
-  if (!dates.length) return '';
-  const formatDay = (value) => {
-    const date = new Date(value);
-    return Number.isNaN(date.getTime())
-      ? value
-      : date.toLocaleDateString('en-US', {month: 'short', day: 'numeric'});
-  };
-  const start = formatDay(dates[0]);
-  const end = formatDay(dates.at(-1));
-  return start === end ? start : `${start} – ${end}`;
-}
-
-export function toolEntries(value) {
-  if (!value) return [];
-  const entries = Array.isArray(value)
-    ? value.map((name) => [name, 0])
-    : Object.entries(value);
-  return entries.sort((a, b) => (b[1] || 0) - (a[1] || 0));
-}
-
-export function parsePatch(code = '') {
-  if (!String(code).trim()) return [];
-  const lines = String(code).replace(/\n$/, '').split('\n');
-  const groups = [];
-  let current = null;
-  let oldLine = 1;
-  let newLine = 1;
-
-  const openGroup = (file) => {
-    current = {file: file || null, rows: []};
-    groups.push(current);
-    return current;
-  };
-
-  for (let index = 0; index < lines.length; index += 1) {
-    const raw = lines[index];
-    if (raw.startsWith('diff --git ')) {
-      const match = raw.match(/ b\/(.+)$/);
-      openGroup(match?.[1]);
-      continue;
-    }
-    if (META_LINE.test(raw) || raw.startsWith('\\')) continue;
-
-    if (raw.startsWith('--- ') && (lines[index + 1] || '').startsWith('+++ ')) {
-      const match = lines[index + 1].match(/^\+\+\+ (?:b\/)?(.+)$/);
-      const file = match?.[1] === '/dev/null' ? null : match?.[1];
-      if (current && !current.rows.length) current.file ||= file;
-      else openGroup(file);
-      index += 1;
-      continue;
-    }
-
-    const hunk = raw.match(/^@@+ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/);
-    if (hunk) {
-      oldLine = Number(hunk[1]);
-      newLine = Number(hunk[2]);
-      continue;
-    }
-
-    const rows = (current || openGroup(null)).rows;
-    const marker = raw[0];
-    if (marker === '+') {
-      rows.push({kind: 'add', oldLine: null, newLine, code: raw.slice(1)});
-      newLine += 1;
-    } else if (marker === '-') {
-      rows.push({kind: 'delete', oldLine, newLine: null, code: raw.slice(1)});
-      oldLine += 1;
-    } else {
-      rows.push({kind: 'context', oldLine, newLine, code: raw.slice(1)});
-      oldLine += 1;
-      newLine += 1;
-    }
-  }
-
-  return groups.filter((group) => group.file || group.rows.length);
-}
-
-function groupsFrom(diff) {
-  const groups = parsePatch(diff?.code || '');
-  if (groups.length === 1 && !groups[0].file) groups[0].file = diff?.file || null;
-  return groups;
-}
-
-function mergeCommits(entries) {
-  const files = {};
-  const intent = [];
-  const transcript = [];
-  const groups = [];
-  const tools = {};
-  const skills = {};
-  const agents = {};
-  let tokens = 0;
-  let seconds = 0;
-
-  const addCounts = (target, source) => {
-    toolEntries(source).forEach(([name, count]) => {
-      target[name] = (target[name] || 0) + (count || 0);
-    });
-  };
-
-  entries.forEach((entry) => {
-    addCounts(tools, entry.session?.tools);
-    addCounts(skills, entry.session?.skills);
-    addCounts(agents, entry.session?.agents);
-    tokens += parseTokens(entry.session?.tokens);
-    seconds += parseDuration(entry.session?.duration);
-
-    Object.entries(entry.files || {}).forEach(([path, counts]) => {
-      const previous = files[path] || [0, 0];
-      files[path] = [previous[0] + (counts[0] || 0), previous[1] + (counts[1] || 0)];
-    });
-    intent.push(...(entry.intent || []).map((item) => ({...item, from: entry.label})));
-    transcript.push(...(entry.transcript || []).map((turn) => ({...turn, from: entry.label})));
-    groupsFrom(entry.diff).forEach((group) => groups.push({...group, from: entry.label}));
-  });
-
-  return {files, intent, transcript, groups, tools, skills, agents, tokens, seconds};
-}
-
-export function buildArchive(data = {}) {
-  const authoredTimeline = Array.isArray(data.timeline) ? data.timeline : [];
-  const hasAuthoredTimeline = authoredTimeline.length > 0;
-  const timeline = hasAuthoredTimeline
-    ? authoredTimeline
-    : [{label: 'Branch summary', at: '', tone: 'seed'}];
-  const scoped = timeline.some(isCommitEntry);
-  const commitEntries = scoped ? timeline.filter(isCommitEntry) : authoredTimeline;
-  const commitCount = commitEntries.length;
-  const whole = scoped
-    ? mergeCommits(commitEntries)
-    : {
-        intent: data.intent || [],
-        files: data.files || {},
-        transcript: data.transcript || [],
-        groups: groupsFrom(data.diff),
-        open: data.diff?.file,
-        tools: data.session?.tools || {},
-        skills: data.session?.skills || {},
-        agents: data.session?.agents || {},
-        tokens: parseTokens(data.session?.tokens),
-        seconds: parseDuration(data.session?.duration),
-      };
-
-  whole.session = {
-    ...(data.session || {}),
-    ...(Object.keys(whole.tools || {}).length ? {tools: whole.tools} : {}),
-    ...(Object.keys(whole.skills || {}).length ? {skills: whole.skills} : {}),
-    ...(Object.keys(whole.agents || {}).length ? {agents: whole.agents} : {}),
-    ...(whole.tokens ? {tokens: whole.tokens} : {}),
-    ...(whole.seconds ? {duration: formatDuration(whole.seconds)} : {}),
-  };
-  whole.stats = data.stats;
-
-  const sessions = [];
-  let commitNumber = 0;
-  const views = timeline.map((entry, index) => {
-    const isCommit = scoped ? isCommitEntry(entry) : hasAuthoredTimeline;
-    if (isCommit) commitNumber += 1;
-    const session = {...pickSessionIdentity(data.session), ...(entry.session || {})};
-    if (scoped && isCommit) {
-      sessions.push({
-        index,
-        label: entry.label,
-        tone: entry.tone,
-        ...session,
-        tokens: parseTokens(session.tokens),
-        seconds: parseDuration(session.duration),
-      });
-    }
-    const work = scoped && isCommit
-      ? {
-          intent: entry.intent || [],
-          files: entry.files || {},
-          transcript: entry.transcript || [],
-          groups: groupsFrom(entry.diff),
-          open: entry.diff?.file,
-          session,
-          stats: entry.stats,
-        }
-      : whole;
+/** Why this data can't be shown, or null when it can. */
+export function dataProblem(data) {
+  const isRecap = data && typeof data === 'object' && !Array.isArray(data);
+  if (!isRecap || data.version == null) {
     return {
-      ...work,
-      index,
-      number: isCommit ? commitNumber : 0,
-      label: entry.label || `Point ${index + 1}`,
-      description: entry.description || '',
-      at: entry.at || '',
-      tone: entry.tone || 'commit',
+      title: 'This recap has no version number',
+      detail: 'It was probably made by an older agent-recap. Run /agent-recap again to rebuild it.',
+    };
+  }
+  if (data.version !== DATA_VERSION) {
+    return {
+      title: `This page can't read version ${data.version} of the recap data`,
+      detail: `It reads version ${DATA_VERSION}. Update agent-recap, then run /agent-recap again.`,
+    };
+  }
+  if (!data.branch?.name) {
+    return {
+      title: 'This recap names no branch',
+      detail: 'The data file is incomplete. Run /agent-recap again to rebuild it.',
+    };
+  }
+  return null;
+}
+
+const time = (value) => Date.parse(value ?? '');
+
+export const totals = (files) => ({
+  added: files.reduce((sum, file) => sum + (file.added || 0), 0),
+  removed: files.reduce((sum, file) => sum + (file.removed || 0), 0),
+});
+
+/** How many Turns had started by `at`. Unknown times count as after everything. */
+function turnsBefore(turns, at) {
+  const moment = time(at);
+  if (Number.isNaN(moment)) return turns.length;
+  return turns.filter((turn) => time(turn.started_at) < moment).length;
+}
+
+/** Page data in, everything the pages show out. */
+export function buildArchive(data) {
+  const turns = (data.turns || []).map((turn, index) => ({
+    ...turn,
+    index,
+    number: turn.number ?? index + 1,
+    files: turn.files || [],
+  }));
+  const turnById = new Map(turns.map((turn) => [turn.id, turn]));
+
+  const commits = (data.commits || []).map((commit) => {
+    const linked = new Set(commit.turns || []);
+    return {
+      ...commit,
+      files: commit.files || [],
+      slot: turnsBefore(turns, commit.at),
+      turns: turns.filter((turn) => linked.has(turn.id)),
+      // Prompts that produced none of its lines, listed here only by time.
+      nearby: turns.filter((turn) => turn.under === commit.hash && !linked.has(turn.id)),
     };
   });
+  const commitByHash = new Map(commits.map((commit) => [commit.hash, commit]));
+
+  for (const turn of turns) {
+    turn.commits = (turn.commits || []).map((hash) => commitByHash.get(hash)).filter(Boolean);
+    turn.under = commitByHash.get(turn.under) || null;
+  }
+
+  // `to` is when the next prompt's hook noticed the change, just after that prompt
+  // began. `from` is when the previous one ended, so it gives the right gap.
+  const outside = (data.outside || []).map((change, index) => ({
+    ...change,
+    id: String(index + 1),
+    files: change.files || [],
+    slot: turnsBefore(turns, change.from || change.to),
+  }));
+
+  const events = [
+    ...commits.map((commit) => ({kind: 'commit', key: `commit/${commit.hash}`, at: commit.at, slot: commit.slot, commit})),
+    ...outside.map((change) => ({kind: 'outside', key: `outside/${change.id}`, at: change.to || change.from, slot: change.slot, change})),
+  ];
 
   return {
-    branch: data.branch || 'Untitled branch',
-    status: data.status || 'open',
-    summary: data.summary || 'No branch summary was provided.',
-    timeline,
-    views,
-    sessions,
-    scoped,
-    commitCount,
-    dateRange: formatDateRange(timeline),
+    branch: data.branch,
+    repo: data.repo?.name || '',
+    generatedAt: data.generated_at,
+    commits,
+    turns,
+    outside,
+    turnById,
+    commitByHash,
+    // Commits keep git's order, whatever their dates say; outside changes slot in between.
+    story: weave(events),
+    loose: turns.filter((turn) => !turn.commits.length && !turn.under),
+    counts: {
+      ...totals(commits),
+      files: new Set(commits.flatMap((commit) => commit.files.map((file) => file.path))).size,
+      commits: commits.length,
+      prompts: turns.length,
+      sessions: new Set(turns.map((turn) => turn.session)).size,
+    },
   };
 }
 
-function pickSessionIdentity(session = {}) {
-  return {tool: session.tool, model: session.model};
+function weave(events) {
+  const woven = events.filter((event) => event.kind === 'commit');
+  for (const event of events.filter((item) => item.kind === 'outside')) {
+    const next = woven.findIndex((item) => time(item.at) > time(event.at));
+    woven.splice(next < 0 ? woven.length : next, 0, event);
+  }
+  return woven;
 }
 
-export function tallyView(view, commitCount, scoped) {
-  const fileEntries = Object.entries(view.files || {});
-  const transcript = view.transcript || [];
-  return {
-    added: fileEntries.reduce((sum, [, counts]) => sum + (counts[0] || 0), 0),
-    removed: fileEntries.reduce((sum, [, counts]) => sum + (counts[1] || 0), 0),
-    files: fileEntries.length,
-    commits: scoped && view.number ? 1 : commitCount,
-    prompts: transcript.filter((turn) => 'user' in turn).length,
-    responses: transcript.filter((turn) => !('user' in turn)).length,
-    ...(view.stats || {}),
-  };
+const LABELS = {
+  // The file list already says that no changes were recorded.
+  discussion: ['Discussion', ''],
+  reworked: ['Reworked', 'Its lines were replaced by later changes.'],
+  not_committed: ['Not committed', 'Not in any commit on this branch.'],
+};
+
+export const labelName = (label) => LABELS[label]?.[0] || '';
+export const labelMeaning = (label) => LABELS[label]?.[1] || '';
+
+const CREDITS = {
+  agent: 'made by the agent',
+  prompt: 'changed during this prompt',
+  shared: 'shared with another session',
+};
+
+export const creditText = (credit) => CREDITS[credit] || '';
+
+const OMITTED = {
+  binary: 'This is a binary file, so there are no lines to show.',
+  // Small files are left out too when the prompt's whole change is too big.
+  large: 'Left out because this file, or the whole change, is too large to show.',
+  secret: 'This file may hold secrets, so its contents were left out.',
+};
+
+/** Why a file has no diff, or '' when it has one. */
+export function missingDiffReason(file, commit) {
+  // Every file in such a commit is marked large, however small it is.
+  if (file.omitted === 'large' && commit?.cut) return 'Left out because the commit is too large to show in full.';
+  if (file.omitted) return OMITTED[file.omitted] || 'The contents of this file were left out.';
+  if (file.diff) return '';
+  if (file.status === 'renamed') return 'The file was renamed. Its contents did not change.';
+  if (file.status === 'added') return 'An empty file was added.';
+  return 'No changed lines were recorded for this file.';
 }
 
-export const samePath = (left, right) =>
-  Boolean(left && right) &&
-  (left === right || left.endsWith(`/${right}`) || right.endsWith(`/${left}`));
+const EDIT_TOOLS = ['Edit', 'MultiEdit', 'Write', 'NotebookEdit'];
 
-export function chooseInitialFile(view, previousPath = '') {
-  const paths = Object.keys(view.files || {});
-  return (
-    paths.find((path) => path === previousPath) ||
-    (view.open && paths.find((path) => samePath(path, view.open))) ||
-    paths.find((path) => view.groups?.some((group) => samePath(group.file, path))) ||
-    paths[0] ||
-    view.open ||
-    view.groups?.[0]?.file ||
-    ''
-  );
+/** Why a Turn lists no files, or '' when it does. */
+export function noFilesReason(turn) {
+  if (turn.files.length) return '';
+  if (turn.incomplete) return "This prompt's changes could not be fully recorded, so none are listed.";
+  const ignored = EDIT_TOOLS.some((tool) => turn.tools?.[tool])
+    ? ' It used an edit tool, but changes to files git ignores are left out.'
+    : '';
+  if (turn.state === 'interrupted') {
+    return `This prompt was stopped before it finished, and no file changes were recorded.${ignored}`;
+  }
+  if (turn.state === 'open') return 'This prompt had not finished when the page was built.';
+  if (turn.source === 'recovered') {
+    return 'No file changes were found. This session was recovered afterwards, so some may be missing.';
+  }
+  return `No file changes were recorded.${ignored}`;
 }
 
-export function selectDiffGroups(view, selectedPath) {
-  return (view.groups || []).filter(
-    (group) => group.rows.length && samePath(group.file, selectedPath),
-  );
+export function noReplyReason(turn) {
+  if (turn.reply) return '';
+  if (turn.state === 'interrupted') return 'Stopped before the agent replied.';
+  if (turn.state === 'open') return 'No reply yet. This prompt had not finished when the page was built.';
+  return 'No reply was recorded.';
 }
+
+/** Where a Turn's work ended up, in a few words. */
+export function whereItWent(turn) {
+  if (turn.commits.length) return `In ${turn.commits.map((commit) => commit.short).join(', ')}`;
+  return labelName(turn.label);
+}
+
+/** The part of the main branch shown, such as "Last 30 days", or '' for a whole branch. */
+export function periodText({branch, generatedAt}) {
+  if (!branch.since) return '';
+  const days = Math.round((time(generatedAt) - time(branch.since)) / 86_400_000);
+  if (!(days > 0)) return `Since ${formatDay(branch.since)}`;
+  return days === 1 ? 'Last day' : `Last ${days} days`;
+}
+
+/** What to say when there are no prompts to show, or null when there are some. */
+export function noPromptsNotice({branch, turns, commits}) {
+  if (turns.length) return null;
+  const rest = commits.length ? 'Only its commits are shown.' : '';
+  if (branch.since && !commits.length) return {title: 'No commits or recorded prompts in this period', detail: 'Older work is not shown.'};
+  if (branch.since && branch.recorded) return {title: 'No recorded prompts in this period', detail: `${rest} Older prompts are not shown.`};
+  if (branch.recorded) return {title: 'There are no recorded prompts to show', detail: rest};
+  return {title: 'Nothing was recorded for this branch', detail: rest};
+}
+
+/** The page can't tell a branch without commits from one whose commits can't be found. */
+export const noCommitsReason = ({branch}) =>
+  branch.since ? 'No commits in this period.' : 'No commits were found for this branch.';
+
+export const noCommitFilesReason = (commit) =>
+  commit.merge ? 'This merge added no changes of its own.' : 'This commit changed no files.';

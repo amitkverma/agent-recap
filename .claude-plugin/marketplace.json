@@ -1,7 +1,7 @@
 {
   "$schema": "https://json.schemastore.org/claude-code-marketplace.json",
   "name": "amit-agent-recap",
-  "description": "A branch recap page \u2014 commits, file changes and the AI session that produced them, on one timeline.",
+  "description": "Records your Claude Code sessions locally and shows a branch as a page: its commits, and the prompts, replies and changes behind them.",
   "owner": {
     "name": "Amit Verma",
     "url": "https://github.com/amitkverma"
@@ -9,12 +9,12 @@
   "plugins": [
     {
       "name": "agent-recap",
-      "version": "0.1.1",
+      "version": "0.2.0",
       "source": {
         "source": "github",
         "repo": "amitkverma/agent-recap"
       },
-      "description": "Builds one JSON describing the current branch and serves it as a recap page: a commit timeline where each commit carries its own intent, files, stats, session excerpt and diff.",
+      "description": "Records your Claude Code sessions locally and shows a branch as a page: its commits, and the prompts, replies and changes behind them. Recording is off until you turn it on for a repo.",
       "homepage": "https://github.com/amitkverma/agent-recap",
       "license": "MIT",
       "keywords": [

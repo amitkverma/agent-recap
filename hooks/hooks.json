@@ -1,45 +1,47 @@
 {
   "hooks": {
-    "SessionStart": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python3",
-            "args": [
-              "${CLAUDE_PLUGIN_ROOT}/hooks/session-log.py",
-              "${CLAUDE_PROJECT_DIR}/.claude/session-logs"
-            ],
-            "timeout": 10
-          }
-        ]
-      }
-    ],
     "UserPromptSubmit": [
       {
         "hooks": [
           {
             "type": "command",
-            "command": "python3",
+            "command": "/bin/sh",
             "args": [
-              "${CLAUDE_PLUGIN_ROOT}/hooks/session-log.py",
-              "${CLAUDE_PROJECT_DIR}/.claude/session-logs"
+              "-c",
+              "[ ! -f \"$0/__main__.py\" ] || exec python3 \"$0\" record",
+              "${CLAUDE_PLUGIN_ROOT}/skills/agent-recap/recap"
             ],
             "timeout": 10
           }
         ]
       }
     ],
-    "PreToolUse": [
+    "PostToolUse": [
       {
-        "matcher": "*",
         "hooks": [
           {
             "type": "command",
-            "command": "python3",
+            "command": "/bin/sh",
             "args": [
-              "${CLAUDE_PLUGIN_ROOT}/hooks/session-log.py",
-              "${CLAUDE_PROJECT_DIR}/.claude/session-logs"
+              "-c",
+              "[ ! -f \"$0/__main__.py\" ] || exec python3 \"$0\" record",
+              "${CLAUDE_PLUGIN_ROOT}/skills/agent-recap/recap"
+            ],
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PostToolUseFailure": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/bin/sh",
+            "args": [
+              "-c",
+              "[ ! -f \"$0/__main__.py\" ] || exec python3 \"$0\" record",
+              "${CLAUDE_PLUGIN_ROOT}/skills/agent-recap/recap"
             ],
             "timeout": 10
           }
@@ -51,29 +53,45 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3",
+            "command": "/bin/sh",
             "args": [
-              "${CLAUDE_PLUGIN_ROOT}/hooks/session-log.py",
-              "${CLAUDE_PROJECT_DIR}/.claude/session-logs"
+              "-c",
+              "[ ! -f \"$0/__main__.py\" ] || exec python3 \"$0\" record",
+              "${CLAUDE_PLUGIN_ROOT}/skills/agent-recap/recap"
             ],
             "timeout": 10
           }
         ]
       }
     ],
-    "PostToolUse": [
+    "SubagentStop": [
       {
-        "matcher": "Bash",
         "hooks": [
           {
             "type": "command",
-            "command": "python3",
+            "command": "/bin/sh",
             "args": [
-              "${CLAUDE_PLUGIN_ROOT}/hooks/session-log.py",
-              "${CLAUDE_PROJECT_DIR}/.claude/session-logs"
+              "-c",
+              "[ ! -f \"$0/__main__.py\" ] || exec python3 \"$0\" record",
+              "${CLAUDE_PLUGIN_ROOT}/skills/agent-recap/recap"
             ],
-            "timeout": 10,
-            "if": "Bash(git commit:*)"
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "Interrupt": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/bin/sh",
+            "args": [
+              "-c",
+              "[ ! -f \"$0/__main__.py\" ] || exec python3 \"$0\" record",
+              "${CLAUDE_PLUGIN_ROOT}/skills/agent-recap/recap"
+            ],
+            "timeout": 10
           }
         ]
       }
@@ -83,10 +101,11 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3",
+            "command": "/bin/sh",
             "args": [
-              "${CLAUDE_PLUGIN_ROOT}/hooks/session-log.py",
-              "${CLAUDE_PROJECT_DIR}/.claude/session-logs"
+              "-c",
+              "[ ! -f \"$0/__main__.py\" ] || exec python3 \"$0\" record",
+              "${CLAUDE_PLUGIN_ROOT}/skills/agent-recap/recap"
             ],
             "timeout": 10
           }
@@ -98,10 +117,11 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3",
+            "command": "/bin/sh",
             "args": [
-              "${CLAUDE_PLUGIN_ROOT}/hooks/session-log.py",
-              "${CLAUDE_PROJECT_DIR}/.claude/session-logs"
+              "-c",
+              "[ ! -f \"$0/__main__.py\" ] || exec python3 \"$0\" record",
+              "${CLAUDE_PLUGIN_ROOT}/skills/agent-recap/recap"
             ],
             "timeout": 10
           }
@@ -113,10 +133,11 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3",
+            "command": "/bin/sh",
             "args": [
-              "${CLAUDE_PLUGIN_ROOT}/hooks/session-log.py",
-              "${CLAUDE_PROJECT_DIR}/.claude/session-logs"
+              "-c",
+              "[ ! -f \"$0/__main__.py\" ] || exec python3 \"$0\" record",
+              "${CLAUDE_PLUGIN_ROOT}/skills/agent-recap/recap"
             ],
             "timeout": 10
           }

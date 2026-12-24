@@ -1,102 +1,75 @@
 ---
 name: agent-recap
-description: Launches the recap UI for the current branch — its commits, file changes and session prompts.
+description: Opens a local page for the current branch showing its commits and the prompts, replies and code changes behind them. Also turns recording on or off for a repo and deletes recordings. Use when the user runs /agent-recap.
 license: MIT
 disable-model-invocation: true
 ---
 
 # Agent recap
 
-Builds one JSON describing the current branch and serves it as the recap page in `web_ui/`: a branch header and a commit timeline, where each commit carries its own intent, files, stats, session excerpt and diff.
-
-Two directories matter and they are rarely the same one, so hold both:
-
-- **`$SKILL_DIR`** — where this skill is installed. It is the directory holding the SKILL.md you are reading; you were given that path when the skill loaded. Every script and the `web_ui/` folder live under it.
-- **`$REPO_ROOT`** — `git rev-parse --show-toplevel`. The reports, the session log and every relative path below are rooted here, and every command runs from here.
-
-Do not assume `$SKILL_DIR` sits inside `$REPO_ROOT`. Installed globally it lives under `~/.claude/skills/`, and each agent has its own directory; only a project-scoped install puts it in the repo.
-
-The **slug** is the branch with unsafe characters flattened to dashes — `feature/patient-intake` becomes `feature-patient-intake`. It names the session log and every report in the run, so resolve it in step 1 and reuse it.
-
-## 1. Resolve the branch
+One program does all the work. Run it from anywhere inside the user's repo:
 
 ```bash
-git branch --show-current
+python3 "$SKILL_DIR/recap" <command>
 ```
 
-Empty output is a detached HEAD: stop and say so, because the log and both reports are branch-named.
+`$SKILL_DIR` is the folder holding this file; you were given its path when the skill loaded. It is usually not inside the user's repo.
 
-Done when you hold the branch and its slug.
+`/agent-recap` on its own means steps 1 and 2. If the user asked to delete recordings or turn recording off, go straight to that section.
 
-## 2. Find the session log
-
-`$REPO_ROOT/.claude/session-logs/<slug>.log` — a `.log` extension holding a JSON array, one entry per session, appended by the `session-log.py` hook.
-
-The transcript and the prompt and response counts all come from it, so a missing file stops the run. Which of two things is missing decides what you tell the user:
-
-- **No `.claude/session-logs/` directory, or no hook in `.claude/settings.json`.** The hook was never installed in this repo. Offer to run it, and stop — the log only fills from the next session onward, so there is nothing to recap yet:
-
-  ```bash
-  python3 "$SKILL_DIR/scripts/install_hooks.py"
-  ```
-
-- **The directory exists but holds no `<slug>.log`.** The hook is installed and no session was recorded on this branch. Say so and stop.
-
-Done when that path exists.
-
-## 3. Report the commits
+## 1. Check that the repo is on
 
 ```bash
-python3 "$SKILL_DIR/scripts/branch_commit_report.py" <branch> --base main
+python3 "$SKILL_DIR/recap" on
 ```
 
-Writes `<slug>-commits.json` to `$REPO_ROOT`. On `main` itself, drop `--base main`: a branch compared against itself yields no commits, and step 4 fails on an empty report.
+This changes nothing. It prints either that the repo is already on, or a list of what turning it on would do.
 
-Done when the report holds at least one commit.
+- **"Nothing to change":** go to step 2.
+- **A list:** show it to the user in full and ask whether to go ahead. It names every file that would be edited or deleted. If it says the old hook was edited, point that out.
+  - **Yes:** run `python3 "$SKILL_DIR/recap" on --yes`, then tell the user what it printed. This also copies in past sessions that Claude Code still has.
+  - **No:** go to step 2. The page still shows the branch's commits, without any prompts that were not recorded.
+- **"Stopped":** tell the user the reason. Do not repair a settings file unless they ask.
 
-## 4. Build the UI data
+Never run `on --yes` before the user has seen the list and agreed.
+
+## 2. Open the page
 
 ```bash
-python3 "$SKILL_DIR/scripts/build_ui_data.py" \
-  --branch <branch> \
-  --sessions .claude/session-logs/<slug>.log \
-  --commits <slug>-commits.json \
-  -o "$SKILL_DIR/web_ui/public/data.json"
+python3 "$SKILL_DIR/recap" open
 ```
 
-Pass all four. `--branch` otherwise defaults to one fixture branch, `--sessions` defaults to a `<slug>-claude-sessions.json` name the hook never writes, and `web_ui/public/data.json` is copied to the built app as the one file it fetches without a query string.
+This keeps running, so start it in the background. It builds the page data, prints `Recap at http://127.0.0.1:<port>/` and opens the browser. Give the user that address, and tell them the page is only reachable while the program runs. If it exits with an error instead, report the message.
 
-Everything about a commit lives on its own timeline entry — `intent`, `files`, `stats`, `session`, `transcript` and `diff` — so the page can swap panels as the rail moves. Only `branch`, `status`, `summary`, `repo`, `updated` and the whole-branch `session` sit at the top level.
+- Another branch: add `--branch NAME`.
+- No browser on this machine: add `--no-browser`.
+- Newer prompts or commits: stop the program you started and run it again. The page does not update itself.
 
-An entry's `session` holds `duration` — the gap since the previous commit — and `tools`, the tool calls the session log recorded against that commit under `tools_used`, busiest tool first. Either half is dropped when the reports cannot supply it: the oldest commit has no previous commit to measure from, and a log written without `tools_used` yields no `tools`.
+`python3 "$SKILL_DIR/recap" build` writes the page data and prints its path, without opening anything. The program is the only thing that writes that file. Never write or edit it by hand, even to fill in something that looks empty.
 
-`--base` (default `main`) dates the leading "Branch created" entry off the merge base. Where git cannot name that commit, the entry is dropped and the oldest commit carries the seed tone instead.
-
-Two things the builder cannot read off a diff:
-
-- `summary` comes out `""`, which leaves the page's lede blank. Write one sentence into `web_ui/public/data.json` yourself: what this branch set out to do.
-- Each entry's `intent` is derived from that commit's message body, one entry per paragraph or bullet, with `ref` set to a file the block names. A commit with no message body gets no intent; edit or add entries of `{"text": "...", "ref": "..."}` where the derivation is thin, using either a path from that entry's `files` or `session #N`.
-
-Turns recorded against no commit are left out, and the builder says how many on stderr.
-
-Done when `web_ui/public/data.json` parses and `summary` carries a sentence.
-
-## 5. Build, serve and open
-
-Install the pinned frontend dependencies, build the Astryx app, then serve its static output:
+## Delete recordings
 
 ```bash
-npm install --prefix "$SKILL_DIR/web_ui"
-npm run build --prefix "$SKILL_DIR/web_ui"
-python3 -m http.server 8080 -d "$SKILL_DIR/web_ui/dist"
+python3 "$SKILL_DIR/recap" delete --branch NAME
+python3 "$SKILL_DIR/recap" delete --all
 ```
 
-Run the server in the background, poll `http://localhost:8080/` until both `/` and `/data.json` answer, then `open` the root URL. Take the next free port if 8080 is busy, and report the URL you actually served.
+Deleting can't be undone, so confirm the branch or repo with the user first. `--all` deletes everything recorded for this repo and turns recording off.
 
-Done when the page and data return 200 and the browser is open.
+Neither touches Claude Code's own transcripts, which stay in `~/.claude/projects/` until Claude Code removes them. agent-recap won't copy a deleted prompt back in. Tell the user this if they are deleting something private.
 
-## The UI folder
+## Turn recording off
 
-`web_ui/` is a React 19 + Vite application built with the Astryx Design System. `src/` holds the UI and data derivation, while `public/` holds files copied to the built app root. `public/data.json` is generated for the current branch, and `?data=other.json` selects another file from `public/`. `public/sample-data.json` ships with the skill and needs no repo behind it, so `?data=sample-data.json` works before step 4 has run.
+```bash
+python3 "$SKILL_DIR/recap" off
+```
 
-Run `npm run doctor --prefix "$SKILL_DIR/web_ui"` after dependency or theme changes, and keep styling within Astryx components and design tokens.
+This keeps what was recorded. When no repo is left on, it also prints how to remove the hook. Pass that on; remove the hook only if the user asks.
+
+## Not available yet
+
+- a written summary, the intent, or highlights of a branch
+- a page covering the whole repo
+- sharing a recap with teammates
+
+If the user asks for one of these, say it isn't available yet. Do not produce a substitute by editing the page data.

@@ -1,0 +1,520 @@
+/* Only what Astryx components don't cover: diffs, open rows and the timeline.
+   Every colour is a theme token, so light and dark both follow the theme. */
+
+html {
+  background: var(--color-background-surface);
+  /* Keeps focused rows clear of the timeline fixed to the bottom. */
+  scroll-padding-block: var(--spacing-4) 220px;
+}
+
+.app {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+}
+
+.page {
+  flex: 1;
+  width: 100%;
+  max-width: 1440px;
+  margin-inline: auto;
+  padding: var(--spacing-8) var(--spacing-8) var(--spacing-10);
+}
+
+.columns {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  gap: var(--spacing-8) var(--spacing-10);
+  align-items: start;
+}
+
+.branch-name {
+  font-family: var(--font-family-code);
+}
+
+.branch-name,
+.recorded,
+.clamp,
+.row,
+.overview {
+  overflow-wrap: anywhere;
+}
+
+.recorded {
+  max-width: 75ch;
+  margin: 0;
+  white-space: pre-wrap;
+}
+
+.stat {
+  font-family: var(--font-family-code);
+  font-size: var(--font-size-xl);
+  font-weight: 600;
+}
+
+.added { color: var(--color-text-green); }
+.removed { color: var(--color-text-red); }
+
+.changes {
+  flex: none;
+  font-family: var(--font-family-code);
+  font-size: var(--font-size-sm);
+}
+
+.overview {
+  display: grid;
+  gap: var(--spacing-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.overview li {
+  padding-inline-start: var(--spacing-6);
+  position: relative;
+}
+
+.overview li::before {
+  content: '→' / '';
+  position: absolute;
+  inset-inline-start: 0;
+  color: var(--color-text-secondary);
+}
+
+.clamp,
+.card-text {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+/* Rows that open */
+
+.rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rows > * + * {
+  border-block-start: var(--border-width) solid var(--color-border);
+}
+
+.fold > button {
+  gap: var(--spacing-3);
+  width: 100%;
+  padding-block: var(--spacing-2);
+  text-align: start;
+}
+
+.fold > button > span:first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-1) var(--spacing-3);
+  align-items: center;
+}
+
+.row.padded {
+  padding-block: var(--spacing-2);
+}
+
+.grow {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+
+/* Code and diffs */
+
+.diff {
+  max-height: 60vh;
+  margin: 0;
+  padding: var(--spacing-3) 0;
+  overflow: auto;
+  border-radius: var(--radius-element);
+  background: var(--color-background-muted);
+  font-family: var(--font-family-code);
+  font-size: var(--font-size-sm);
+  line-height: 1.6;
+}
+
+.diff > code {
+  display: block;
+  width: max-content;
+  min-width: 100%;
+  padding-inline: var(--spacing-3);
+  font: inherit;
+}
+
+.diff > code:has(.line) {
+  padding-inline: 0;
+}
+
+.line {
+  display: block;
+  padding-inline-end: var(--spacing-3);
+  white-space: pre;
+  tab-size: 4;
+}
+
+.line.add { background: var(--color-success-muted); }
+.line.delete { background: var(--color-error-muted); }
+.line.hunk { color: var(--color-text-secondary); }
+
+.number {
+  display: inline-block;
+  width: 5ch;
+  padding-inline-end: 1ch;
+  color: var(--color-text-secondary);
+  text-align: end;
+  user-select: none;
+}
+
+.sign {
+  display: inline-block;
+  width: 2ch;
+}
+
+.inline-code {
+  padding: 0 var(--spacing-1);
+  border-radius: var(--radius-inner);
+  background: var(--color-background-surface);
+  font-family: var(--font-family-code);
+  font-size: 0.92em;
+}
+
+.message {
+  border-inline-start: 3px solid var(--color-border-blue);
+  border-radius: var(--radius-element);
+}
+
+/* Section paints its background on an inner box. */
+.message > * {
+  border-radius: inherit;
+}
+
+.message.reply {
+  border-inline-start-color: var(--color-border-green);
+}
+
+.message .diff {
+  background: var(--color-background-surface);
+}
+
+/* Timeline */
+
+.timeline {
+  --commit-row: 24px;
+  --point-row: 28px;
+  --outside-row: 0px;
+  --date-row: 18px;
+  --date-rows: 1;
+  position: sticky;
+  z-index: 1;
+  inset-block-end: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--spacing-2);
+  padding: var(--spacing-3) var(--spacing-8);
+  border-block-start: var(--border-width) solid var(--color-border-emphasized);
+  background: var(--color-background-surface);
+}
+
+.preview {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--font-size-base);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.scroller {
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+}
+
+.track {
+  display: flex;
+  margin: 0;
+  padding: 0 var(--spacing-4) var(--spacing-2);
+  list-style: none;
+}
+
+.points .slot {
+  position: relative;
+  flex: 1 0 24px;
+  height: calc(var(--commit-row) + var(--point-row) + var(--outside-row) + var(--date-row) * var(--date-rows));
+}
+
+.points .slot.end {
+  flex-grow: 0;
+}
+
+.timeline:has(.mark.outside) { --outside-row: 24px; }
+.timeline:has(.date.row-1) { --date-rows: 2; }
+
+/* The line the points sit on */
+.points .slot:not(.end)::before {
+  content: '';
+  position: absolute;
+  inset-block-start: calc(var(--commit-row) + var(--point-row) / 2 - 1px);
+  inset-inline: 0;
+  height: 2px;
+  background: var(--color-border-emphasized);
+}
+
+.point {
+  color: inherit;
+  text-decoration: none;
+}
+
+.points .point {
+  position: absolute;
+  inset-block-start: var(--commit-row);
+  inset-inline: 0;
+  display: grid;
+  height: var(--point-row);
+  place-items: center;
+}
+
+.shape {
+  position: relative;
+  display: inline-block;
+  flex: none;
+  box-sizing: border-box;
+  width: 12px;
+  height: 12px;
+  border-radius: var(--radius-full);
+}
+
+.shape.changed { background: var(--color-text-primary); }
+.shape.quiet {
+  border: 2px solid var(--color-icon-secondary);
+  background: var(--color-background-surface);
+}
+.shape.incomplete {
+  border: 2px dashed var(--color-icon-orange);
+  background: var(--color-background-surface);
+}
+.shape.interrupted {
+  border-radius: 2px;
+  background: var(--color-icon-orange);
+}
+.shape.commits {
+  border-radius: 2px;
+  background: var(--color-icon-green);
+  transform: rotate(45deg) scale(0.8);
+}
+.shape.outside {
+  border-radius: 0;
+  background: var(--color-icon-purple);
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+}
+
+.points .point:hover .shape {
+  transform: scale(1.25);
+}
+
+.points .point[aria-current] .shape {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 3px;
+}
+
+.point:focus-visible,
+.mark:focus-visible {
+  border-radius: var(--radius-inner);
+  outline: var(--focus-outline-width) solid var(--focus-outline-color);
+  outline-offset: -2px;
+}
+
+.mark {
+  color: inherit;
+  text-decoration: none;
+}
+
+.points .mark {
+  position: absolute;
+  z-index: 1;
+  inset-block-start: 0;
+  inset-inline-start: -12px;
+  display: grid;
+  width: 24px;
+  height: 24px;
+  place-items: center;
+}
+
+.points .mark.outside {
+  inset-block-start: calc(var(--commit-row) + var(--point-row));
+}
+
+.points .mark-name {
+  display: none;
+}
+
+.date {
+  position: absolute;
+  inset-block-start: calc(var(--commit-row) + var(--point-row) + var(--outside-row));
+  inset-inline-start: 50%;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm);
+  line-height: var(--date-row);
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+
+.date.row-1 {
+  margin-block-start: var(--date-row);
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-1) var(--spacing-4);
+  margin: 0;
+  padding: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm);
+  list-style: none;
+}
+
+.legend li {
+  display: flex;
+  gap: var(--spacing-2);
+  align-items: center;
+}
+
+/* Prompt cards */
+
+.cards .track {
+  gap: var(--spacing-3);
+  /* Room for the focus ring, and for a scrollbar that floats over the end. */
+  padding: var(--spacing-1) var(--spacing-1) var(--spacing-3);
+}
+
+.cards .slot {
+  display: flex;
+  flex: none;
+  gap: var(--spacing-3);
+}
+
+.cards .marks {
+  display: grid;
+  align-content: center;
+  gap: var(--spacing-3);
+}
+
+.cards .mark {
+  display: grid;
+  gap: var(--spacing-1);
+  min-height: 24px;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm);
+  justify-items: center;
+}
+
+.cards .mark:hover {
+  color: var(--color-text-primary);
+}
+
+.prompt-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-1);
+  box-sizing: border-box;
+  width: min(260px, 72vw);
+  height: 156px;
+  padding: var(--spacing-3);
+  overflow: hidden;
+  border: var(--border-width) solid var(--color-border-emphasized);
+  border-radius: var(--radius-element);
+}
+
+.point:hover .prompt-card {
+  background: var(--color-background-muted);
+}
+
+.point[aria-current] .prompt-card {
+  border-color: var(--color-accent);
+  box-shadow: inset 0 0 0 1px var(--color-accent);
+}
+
+.cards .point:focus-visible {
+  border-radius: var(--radius-element);
+  outline-offset: 1px;
+}
+
+.card-text {
+  flex: 1;
+  font-size: var(--font-size-base);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  -webkit-line-clamp: 3;
+}
+
+.card-files {
+  display: flex;
+  gap: var(--spacing-2);
+  align-items: baseline;
+  white-space: nowrap;
+}
+
+.card-files > :first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@media (max-width: 900px) {
+  .columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 600px) {
+  .page {
+    padding: var(--spacing-5) var(--spacing-4) var(--spacing-8);
+  }
+
+  .timeline {
+    padding: var(--spacing-2) var(--spacing-4);
+  }
+
+  .controls {
+    flex-wrap: wrap;
+  }
+
+  .controls > :last-child {
+    margin-inline-start: auto;
+  }
+
+  .points .preview {
+    flex-basis: 100%;
+    order: 1;
+  }
+}
+
+/* On a short screen a fixed timeline would leave no room to read. */
+@media (max-height: 520px) {
+  .timeline {
+    position: static;
+  }
+
+  html {
+    scroll-padding-block: var(--spacing-4);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    transition-duration: 0s !important;
+    animation-duration: 0s !important;
+  }
+}

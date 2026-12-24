@@ -1,5 +1,5 @@
 {
   "name": "agent-recap",
-  "version": "0.1.1",
-  "description": "A branch recap page \u2014 commits, file changes and the AI session that produced them, on one timeline."
+  "version": "0.2.0",
+  "description": "Records your Claude Code sessions locally and shows a branch as a page: its commits, and the prompts, replies and changes behind them."
 }

@@ -1,109 +1,39 @@
-# Session Archive
+# The recap page
 
-An Astryx Design System application for reviewing a branch's intent, AI session excerpts, changed files, diffs, and commit timeline.
+A React and Astryx app that shows how a branch came to be: its commits, the prompts behind them and what each one changed. The built page is checked in at `../page/`, so people who use the skill don't need Node.
 
-The UI is built with React 19 and Vite. Astryx supplies the application shell, layout primitives, typography, actions, lists, dialog, code presentation, status indicators, and the Neutral theme. Data derivation remains separate from rendering in `src/lib/archive.js`.
-
-## Run locally
+## Work on it
 
 ```bash
 npm install
-npm run dev
+npm run dev      # invented sample data, on 127.0.0.1
+npm test         # Node's built-in runner
+npm run build    # writes ../page/, which must be committed
 ```
 
-Vite prints the local URL, normally `http://localhost:5173/`.
+`npm run dev` shows `src/sample-data.json` unless there is a `public/data.json`, which git ignores and the build leaves out. The built page has no sample: it reads only `./data.json`, which the recap server provides.
 
-## Build
+## Data
 
-```bash
-npm run build
-npm run preview
-```
+The page reads version 2 of the recap data, written by `../recap/pagedata.py`. Any other version gets a message instead of a page. The sample shows every state: interrupted, recovered, shared, unfinished, uncommitted, not fully recorded, merges, and files left out.
 
-The static production output is written to `dist/`.
+## Links
 
-## Use branch data
+| Link | Page |
+|---|---|
+| `#/` | The branch |
+| `#/prompt/<id>` | One prompt |
+| `#/commit/<hash>`, `#/outside/<number>` | The branch, with that row open |
 
-The app requests `data.json` by default. Put that file in `public/` when running this project directly, or arrange for the deployed host to serve it at the app root.
+## Keys
 
-To load a different file, pass its root-relative filename with the `data` query parameter:
+Left and right move through the prompts, Enter opens one, Escape goes back. Home and End work inside the timeline.
 
-```text
-http://localhost:5173/?data=sample-data.json
-```
+## Rules
 
-`public/sample-data.json` ships as a complete demo. Requests use `cache: no-store`, so reloading picks up changes immediately.
+- Prompts, replies and diffs are untrusted. `src/lib/text.js` allows code, bold and headings; everything else is shown as typed.
+- The page makes no request except for its own files, and has no inline scripts. The server's Content-Security-Policy enforces both.
+- What the page shows is worked out in `src/lib/`, which has no React in it and is tested.
+- Astryx puts its own short class names on components, such as `card`. Check a new class in `src/app.css` doesn't match one.
 
-## Data shape
-
-All keys are optional. Timeline entries may either be simple markers or contain commit-scoped work.
-
-```jsonc
-{
-  "branch": "feature/nearby-grid",
-  "status": "open",
-  "summary": "One sentence under the title.",
-  "stats": {
-    "added": 847,
-    "removed": 203,
-    "files": 12,
-    "commits": 6,
-    "prompts": 14,
-    "responses": 14
-  },
-  "session": {
-    "tool": "claude_code",
-    "model": "claude-sonnet",
-    "duration": "28 min",
-    "tokens": "1.2M",
-    "tools": {"Read": 14, "Edit": 9},
-    "skills": {"frontend-design": 1},
-    "agents": {"reviewer": 1}
-  },
-  "intent": [
-    {"text": "What changed and why", "ref": "src/utils/distance.ts"}
-  ],
-  "files": {
-    "src/components/NearbyGrid.jsx": [312, 45]
-  },
-  "transcript": [
-    {"user": "Do the thing."},
-    {"claude": "Done.", "refs": ["src/utils/distance.ts"]}
-  ],
-  "diff": {
-    "file": "src/components/NearbyGrid.jsx",
-    "code": "diff --git a/src/components/NearbyGrid.jsx b/src/components/NearbyGrid.jsx\n..."
-  },
-  "timeline": [
-    {"label": "Branch created", "at": "2026-01-17T09:12", "tone": "seed"},
-    {
-      "label": "Implemented nearby grid",
-      "at": "2026-01-18T14:20",
-      "tone": "commit",
-      "intent": [],
-      "files": {},
-      "transcript": [],
-      "diff": {},
-      "session": {}
-    },
-    {"label": "Shipped", "at": "2026-01-20T16:38", "tone": "risk"}
-  ]
-}
-```
-
-When any timeline entry contains commit-scoped work, simple marker entries render the aggregate branch summary while work entries render their own intent, files, transcript, diff, and session metrics. Legacy top-level work remains supported when timeline entries are unscoped.
-
-## Interaction
-
-- Use the previous/next buttons or the left/right arrow keys to move through the timeline.
-- Select a changed-file row to show the matching section of a multi-file patch.
-- Select a reference token or the current diff path token to copy its full value.
-- Use **View all** actions to open complete intent, file, transcript, or session lists in an Astryx dialog.
-
-## Astryx checks
-
-```bash
-npm run doctor
-```
-
-`AGENTS.md` contains the project-local Astryx component and styling conventions generated by `npx astryx init --all`.
+`AGENTS.md` holds the Astryx conventions.

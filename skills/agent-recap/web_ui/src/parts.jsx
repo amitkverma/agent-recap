@@ -1,0 +1,187 @@
+import {useMemo, useState} from 'react';
+import {Button} from '@astryxdesign/core/Button';
+import {Collapsible} from '@astryxdesign/core/Collapsible';
+import {Heading} from '@astryxdesign/core/Heading';
+import {HStack} from '@astryxdesign/core/HStack';
+import {Link} from '@astryxdesign/core/Link';
+import {Section} from '@astryxdesign/core/Section';
+import {Text} from '@astryxdesign/core/Text';
+import {Token} from '@astryxdesign/core/Token';
+import {VStack} from '@astryxdesign/core/VStack';
+import {creditText, labelName, missingDiffReason} from './lib/archive.js';
+import {parseDiff} from './lib/diff.js';
+import {count, formatMoment, formatNumber} from './lib/format.js';
+import {promptHref} from './lib/route.js';
+import {oneLine, parseText} from './lib/text.js';
+
+const LONG_DIFF = 400;
+const LONG_TEXT = 6000;
+
+export function Changes({added, removed}) {
+  return (
+    <span className="changes">
+      <span className="added">+{formatNumber(added)}</span> <span className="removed">−{formatNumber(removed)}</span>
+    </span>
+  );
+}
+
+export function Panel({title, children}) {
+  return (
+    <VStack gap={2} as="section">
+      <Heading level={2}>{title}</Heading>
+      {children}
+    </VStack>
+  );
+}
+
+/** A row that opens. What's inside is built only while it is open. */
+export function Fold({trigger, isOpen, onToggle, children, ...props}) {
+  return (
+    <Collapsible className="fold" trigger={trigger} isOpen={isOpen} onOpenChange={onToggle} {...props}>
+      {isOpen ? children : null}
+    </Collapsible>
+  );
+}
+
+function Diff({file, commit}) {
+  const rows = useMemo(
+    // The first hunk marker says nothing unless it names a function.
+    () => parseDiff(file.diff).filter((row, index) => index || row.kind !== 'hunk' || row.code),
+    [file.diff],
+  );
+  const [all, setAll] = useState(false);
+  const reason = missingDiffReason(file, commit);
+  if (reason) return <VStack paddingBlockEnd={3}><Text color="secondary" display="block">{reason}</Text></VStack>;
+  const shown = all ? rows : rows.slice(0, LONG_DIFF);
+  return (
+    <VStack gap={2} paddingBlockEnd={3}>
+      <pre className="diff" tabIndex={0} role="region" aria-label={`Changes in ${file.path}`} data-scrolls="">
+        <code>
+          {shown.map((row, index) => (
+            <span key={index} className={`line ${row.kind}`}>
+              <span className="number" aria-hidden="true">{row.newLine ?? row.oldLine ?? ''}</span>
+              <span className="sign">{{add: '+', delete: '−', hunk: '⋯'}[row.kind] || ' '}</span>
+              <span>{row.code || ' '}</span>
+            </span>
+          ))}
+        </code>
+      </pre>
+      {shown.length < rows.length ? (
+        <HStack><Button size="sm" label={`Show all ${rows.length} lines`} onClick={() => setAll(true)} /></HStack>
+      ) : null}
+    </VStack>
+  );
+}
+
+export function FileList({files, commit, openFirst = false}) {
+  const [open, setOpen] = useState(() => {
+    const first = openFirst ? files.findIndex((file) => file.diff) : -1;
+    return new Set(first < 0 ? [] : [first]);
+  });
+  const toggle = (index, isOpen) => setOpen((previous) => {
+    const next = new Set(previous);
+    if (isOpen) next.add(index);
+    else next.delete(index);
+    return next;
+  });
+  return (
+    <VStack gap={0} className="rows">
+      {files.map((file, index) => {
+        const notes = [
+          file.status !== 'modified' && file.status,
+          file.old_path && `from ${file.old_path}`,
+          creditText(file.credit),
+        ].filter(Boolean);
+        return (
+          <Fold
+            key={`${file.path}-${index}`}
+            isOpen={open.has(index)}
+            onToggle={(isOpen) => toggle(index, isOpen)}
+            trigger={
+              <span className="row">
+                <span className="grow">
+                  <Text type="code" display="block">{file.path}</Text>
+                  {notes.length ? <Text type="supporting" display="block">{notes.join(' · ')}</Text> : null}
+                </span>
+                {file.omitted ? <Text type="supporting">Not shown</Text> : <Changes {...file} />}
+              </span>
+            }
+          >
+            <Diff file={file} commit={commit} />
+          </Fold>
+        );
+      })}
+    </VStack>
+  );
+}
+
+const spanOf = (span, index) => {
+  if (span.kind === 'code') return <code key={index} className="inline-code">{span.text}</code>;
+  if (span.kind === 'bold') return <strong key={index}>{span.text}</strong>;
+  return span.text;
+};
+
+function RecordedText({text}) {
+  const [all, setAll] = useState(false);
+  const isLong = text.length > LONG_TEXT && !all;
+  const blocks = useMemo(() => parseText(isLong ? `${text.slice(0, LONG_TEXT)}…` : text), [text, isLong]);
+  return (
+    <VStack gap={3}>
+      {blocks.map((block, index) => block.kind === 'code' ? (
+        <pre key={index} className="diff" tabIndex={0} role="region" aria-label="Code" data-scrolls="">
+          <code>{block.code}</code>
+        </pre>
+      ) : (
+        <Text key={index} as="p" display="block" className="recorded" weight={block.kind === 'heading' ? 'semibold' : undefined}>
+          {block.spans.map(spanOf)}
+        </Text>
+      ))}
+      {isLong ? <HStack><Button size="sm" label="Show all of it" onClick={() => setAll(true)} /></HStack> : null}
+    </VStack>
+  );
+}
+
+export function Message({from, text, missing}) {
+  return (
+    <Section variant="muted" padding={4} className={`message ${from}`}>
+      <VStack gap={2}>
+        <Heading level={2}>{from === 'prompt' ? 'Prompt' : 'Reply'}</Heading>
+        {text ? <RecordedText text={text} /> : <Text color="secondary" display="block">{missing}</Text>}
+      </VStack>
+    </Section>
+  );
+}
+
+export function TurnTokens({turn}) {
+  return (
+    <>
+      {turn.state === 'interrupted' ? <Token size="sm" color="orange" label="Interrupted" /> : null}
+      {turn.state === 'open' ? <Token size="sm" color="blue" label="In progress" /> : null}
+      {turn.incomplete ? <Token size="sm" color="yellow" label="Not fully recorded" /> : null}
+      {turn.label ? <Token size="sm" color="gray" label={labelName(turn.label)} /> : null}
+    </>
+  );
+}
+
+export function PromptLinks({turns}) {
+  return (
+    <ul className="rows plain">
+      {turns.map((turn) => (
+        <li key={turn.id}>
+          <VStack gap={1} paddingBlock={2}>
+            <Link href={promptHref(turn.id)} isStandalone>
+              <span className="clamp">{oneLine(turn.prompt) || 'Empty prompt'}</span>
+            </Link>
+            <HStack gap={2} align="center" wrap="wrap">
+              <Text type="supporting">
+                Prompt {turn.number} · {formatMoment(turn.started_at)}
+                {turn.files.length ? ` · ${count(turn.files.length, 'file')}` : ''}
+              </Text>
+              <TurnTokens turn={turn} />
+            </HStack>
+          </VStack>
+        </li>
+      ))}
+    </ul>
+  );
+}

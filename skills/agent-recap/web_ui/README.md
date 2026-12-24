@@ -1,162 +1,109 @@
 # Session Archive
 
-A branch-review page: intent, AI session excerpts, a diff, and a commit timeline.
-Everything you see comes from one JSON file.
+An Astryx Design System application for reviewing a branch's intent, AI session excerpts, changed files, diffs, and commit timeline.
 
----
+The UI is built with React 19 and Vite. Astryx supplies the application shell, layout primitives, typography, actions, lists, dialog, code presentation, status indicators, and the Neutral theme. Data derivation remains separate from rendering in `src/lib/archive.js`.
 
-## Run it
-
-Two commands:
+## Run locally
 
 ```bash
-cd web_ui
-python3 -m http.server 8080
+npm install
+npm run dev
 ```
 
-Then open **http://localhost:8080/**
+Vite prints the local URL, normally `http://localhost:5173/`.
 
-> **It has to be a web server.** Double-clicking `index.html` shows a
-> "Needs a web server" card instead of the page. Browsers block a page opened
-> from `file://` from reading a local `.json` file, so the data never arrives.
-> Any static server works — `npx serve`, `php -S localhost:8080`, whatever.
+## Build
 
----
-
-## Use your own JSON
-
-**Option A — replace the default.** Put your data in `data.json` and reload.
-
-**Option B — keep several files.** Drop `my-branch.json` next to `index.html` and open:
-
-```
-http://localhost:8080/?data=my-branch.json
+```bash
+npm run build
+npm run preview
 ```
 
-Two examples ship with it:
+The static production output is written to `dist/`.
 
+## Use branch data
+
+The app requests `data.json` by default. Put that file in `public/` when running this project directly, or arrange for the deployed host to serve it at the app root.
+
+To load a different file, pass its root-relative filename with the `data` query parameter:
+
+```text
+http://localhost:5173/?data=sample-data.json
 ```
-http://localhost:8080/                            → data.json
-http://localhost:8080/?data=sample-data.json      → a different branch
-```
 
-Nothing is cached — save the file, hit reload, done. Keys the page doesn't
-recognise are ignored, so extra fields are harmless.
+`public/sample-data.json` ships as a complete demo. Requests use `cache: no-store`, so reloading picks up changes immediately.
 
----
+## Data shape
 
-## The JSON
-
-Ten top-level keys. All optional — leave one out and that section is just empty.
+All keys are optional. Timeline entries may either be simple markers or contain commit-scoped work.
 
 ```jsonc
 {
-  "branch":  "feature/nearby-grid",   // big title; split at the last "/"
-  "status":  "open",                  // open | in review | merged | closed
+  "branch": "feature/nearby-grid",
+  "status": "open",
   "summary": "One sentence under the title.",
-
-  "stats": {                          // the six figures, they count up on load
-    "added": 847, "removed": 203, "files": 12,
-    "commits": 6, "prompts": 14, "responses": 14
+  "stats": {
+    "added": 847,
+    "removed": 203,
+    "files": 12,
+    "commits": 6,
+    "prompts": 14,
+    "responses": 14
   },
-
-  "intent": [                         // the arrowed list
-    { "text": "What changed and why", "ref": "src/utils/distance.ts" },
-    { "text": "Something you asked for", "ref": "session #2" }
-  ],
-
-  "files": {                          // path: [added, removed]
-    "src/components/NearbyGrid.vue": [312, 45],
-    "src/utils/distance.ts": [18, 26]
+  "session": {
+    "tool": "claude_code",
+    "model": "claude-sonnet",
+    "duration": "28 min",
+    "tokens": "1.2M",
+    "tools": {"Read": 14, "Edit": 9},
+    "skills": {"frontend-design": 1},
+    "agents": {"reviewer": 1}
   },
-
-  "session": { "tool": "claude_code", "duration": "28 min" },
-
-  "transcript": [                     // the role IS the key
-    { "user": "Do the thing." },
-    { "claude": "Done.", "refs": ["src/utils/distance.ts"] }
+  "intent": [
+    {"text": "What changed and why", "ref": "src/utils/distance.ts"}
   ],
-
+  "files": {
+    "src/components/NearbyGrid.jsx": [312, 45]
+  },
+  "transcript": [
+    {"user": "Do the thing."},
+    {"claude": "Done.", "refs": ["src/utils/distance.ts"]}
+  ],
   "diff": {
-    "file": "src/components/ProfileCard.vue",
-    "code": "…see below…"
+    "file": "src/components/NearbyGrid.jsx",
+    "code": "diff --git a/src/components/NearbyGrid.jsx b/src/components/NearbyGrid.jsx\n..."
   },
-
-  "timeline": [                       // left to right along the bottom rail
-    { "label": "Branch created", "at": "2026-01-17T09:12", "tone": "seed" },
-    { "label": "Shipped",        "at": "2026-01-20T16:38", "tone": "risk", "mark": "warn" }
+  "timeline": [
+    {"label": "Branch created", "at": "2026-01-17T09:12", "tone": "seed"},
+    {
+      "label": "Implemented nearby grid",
+      "at": "2026-01-18T14:20",
+      "tone": "commit",
+      "intent": [],
+      "files": {},
+      "transcript": [],
+      "diff": {},
+      "session": {}
+    },
+    {"label": "Shipped", "at": "2026-01-20T16:38", "tone": "risk"}
   ]
 }
 ```
 
-### A few rules worth knowing
+When any timeline entry contains commit-scoped work, simple marker entries render the aggregate branch summary while work entries render their own intent, files, transcript, diff, and session metrics. Legacy top-level work remains supported when timeline entries are unscoped.
 
-**`ref` is one string, and it styles itself.** A path like `src/utils/distance.ts`
-shows as a grey `distance.ts` chip; anything starting with `session` shows purple.
-Clicking any chip copies the full path.
+## Interaction
 
-**`files` is a map, so totals are free.** `12 files · +847 −203` is added up for
-you — don't write it anywhere.
+- Use the previous/next buttons or the left/right arrow keys to move through the timeline.
+- Select a changed-file row to show the matching section of a multi-file patch.
+- Select a reference token or the current diff path token to copy its full value.
+- Use **View all** actions to open complete intent, file, transcript, or session lists in an Astryx dialog.
 
-**`timeline` only needs `label` and `at`.** Two extras when you want them:
-
-| key | values | what it does |
-|---|---|---|
-| `tone` | `seed` `notable` `risk` | dot colour (default is a plain blue commit) |
-| `mark` | `ai` `warn` | small glyph under the dot |
-
-Spacing, the zigzag label heights, the grey tick marks, the date axis and the
-ring on the final commit are all worked out from the list.
-
----
-
-## Pasting a real diff
-
-`diff.code` takes the output of `git diff` **as-is**. Copy, paste, done:
+## Astryx checks
 
 ```bash
-git diff HEAD~1 -- app/services/eligibility.py | pbcopy
+npm run doctor
 ```
 
-All the git noise is stripped automatically and never shows up:
-`diff --git`, `index 024a5cd..0d6b464`, `--- a/…`, `+++ b/…`, `@@ -11,9 +11,13 @@`,
-mode and rename lines, `\ No newline at end of file`.
-
-The `@@` line isn't just thrown away — it's read, so the line numbers in the
-gutter are the real ones from your file.
-
-If you paste a patch covering several files, set `diff.file` to the one you want
-shown. Leave `diff.file` out and it shows everything and works the filename out
-from the patch.
-
-Hand-written diffs work too — first character of each line is `+`, `-`, or a space:
-
-```json
-"code": " unchanged line\n-removed line\n+added line"
-```
-
----
-
-## Changing the look
-
-Styling is Tailwind, and `styles.css` is **built output** — the source that
-produced it is not distributed with the skill.
-
-To restyle, add your own `<style>` block near the top of `index.html` and
-override there; it loads after the stylesheet, so your rules win. To rebuild
-the stylesheet properly instead, work from the
-[source repo](https://github.com/amitkverma/agent-recap).
-
-Colours, fonts and the type scale are Tailwind `@theme` variables — `--color-accent`
-and friends — so overriding one on `:root` updates everywhere it is used.
-
----
-
-## Files
-
-```
-index.html          the page + the renderer
-sample-data.json    a demo branch, no repo required
-data.json           written by the skill, gitignored — not shipped
-styles.css          built output — never edit
-```
+`AGENTS.md` contains the project-local Astryx component and styling conventions generated by `npx astryx init --all`.

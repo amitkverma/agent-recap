@@ -61,10 +61,10 @@ python3 "$SKILL_DIR/scripts/build_ui_data.py" \
   --branch <branch> \
   --sessions .claude/session-logs/<slug>.log \
   --commits <slug>-commits.json \
-  -o "$SKILL_DIR/web_ui/data.json"
+  -o "$SKILL_DIR/web_ui/public/data.json"
 ```
 
-Pass all four. `--branch` otherwise defaults to one fixture branch, `--sessions` defaults to a `<slug>-claude-sessions.json` name the hook never writes, and `web_ui/data.json` is the one file the page fetches without a query string.
+Pass all four. `--branch` otherwise defaults to one fixture branch, `--sessions` defaults to a `<slug>-claude-sessions.json` name the hook never writes, and `web_ui/public/data.json` is copied to the built app as the one file it fetches without a query string.
 
 Everything about a commit lives on its own timeline entry — `intent`, `files`, `stats`, `session`, `transcript` and `diff` — so the page can swap panels as the rail moves. Only `branch`, `status`, `summary`, `repo`, `updated` and the whole-branch `session` sit at the top level.
 
@@ -74,27 +74,29 @@ An entry's `session` holds `duration` — the gap since the previous commit — 
 
 Two things the builder cannot read off a diff:
 
-- `summary` comes out `""`, which leaves the page's lede blank. Write one sentence into `data.json` yourself: what this branch set out to do.
+- `summary` comes out `""`, which leaves the page's lede blank. Write one sentence into `web_ui/public/data.json` yourself: what this branch set out to do.
 - Each entry's `intent` is derived from that commit's message body, one entry per paragraph or bullet, with `ref` set to a file the block names. A commit with no message body gets no intent; edit or add entries of `{"text": "...", "ref": "..."}` where the derivation is thin, using either a path from that entry's `files` or `session #N`.
 
 Turns recorded against no commit are left out, and the builder says how many on stderr.
 
-Done when `data.json` parses and `summary` carries a sentence.
+Done when `web_ui/public/data.json` parses and `summary` carries a sentence.
 
-## 5. Serve and open
+## 5. Build, serve and open
 
-Serve `web_ui` over HTTP, then open the URL — the page fetches its own JSON, which browsers allow only over HTTP.
+Install the pinned frontend dependencies, build the Astryx app, then serve its static output:
 
 ```bash
-python3 -m http.server 8080 -d "$SKILL_DIR/web_ui"
+npm install --prefix "$SKILL_DIR/web_ui"
+npm run build --prefix "$SKILL_DIR/web_ui"
+python3 -m http.server 8080 -d "$SKILL_DIR/web_ui/dist"
 ```
 
-Run it in the background, poll `http://localhost:8080/` until it answers, then `open` that URL. Take the next free port if 8080 is busy, and report the URL you actually served.
+Run the server in the background, poll `http://localhost:8080/` until both `/` and `/data.json` answer, then `open` the root URL. Take the next free port if 8080 is busy, and report the URL you actually served.
 
-Done when the URL returns 200 and the browser is open.
+Done when the page and data return 200 and the browser is open.
 
 ## The UI folder
 
-`web_ui/index.html` renders whatever `data.json` holds, and `?data=other.json` selects a different file, so earlier recaps can sit beside it. `web_ui/sample-data.json` ships with the skill and needs no repo behind it — `?data=sample-data.json` is the one URL that works before step 4 has ever run.
+`web_ui/` is a React 19 + Vite application built with the Astryx Design System. `src/` holds the UI and data derivation, while `public/` holds files copied to the built app root. `public/data.json` is generated for the current branch, and `?data=other.json` selects another file from `public/`. `public/sample-data.json` ships with the skill and needs no repo behind it, so `?data=sample-data.json` works before step 4 has run.
 
-`styles.css` is Tailwind output, built from a source file that is not distributed with the skill. Treat it as a generated artifact: restyle by overriding in `index.html` rather than editing it, or rebuild it from the [source repo](https://github.com/amitkverma/agent-recap).
+Run `npm run doctor --prefix "$SKILL_DIR/web_ui"` after dependency or theme changes, and keep styling within Astryx components and design tokens.

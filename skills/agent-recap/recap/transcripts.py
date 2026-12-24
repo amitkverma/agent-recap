@@ -94,12 +94,14 @@ def _has_gap(turn):
 def _fill(turn, prompts):
     """Fill a live Turn's gaps. Returns whether anything was found."""
     read = prompts.get(turn["id"])
-    before = turn.get("model"), turn.get("tokens")
+    before = turn.get("model"), turn.get("tokens"), turn.get("ended_by")
     if read and before[0] is None:
         turn["model"] = read.model
     if read and before[1] is None:
         turn["tokens"] = read.tokens
-    return before != (turn.get("model"), turn.get("tokens"))
+    if read and read.interrupted and turn["state"] == "interrupted":    # the hook can miss it
+        turn["ended_by"] = "user"
+    return before != (turn.get("model"), turn.get("tokens"), turn.get("ended_by"))
 
 
 # ---------------------------------------------------------------- saving
@@ -429,6 +431,8 @@ class _Turn:
             "head_before": None, "head_after": None,
             "tools": dict(self.tools), "subagents": self.subagents,
             "model": self.model, "tokens": self.tokens, "tests": self.tests, "shared": False}
+        if self.interrupted:
+            turn["ended_by"] = "user"
         return turn, _patch(self.edits, places), bool(self.prompt_id)
 
     def _branch(self, places, checkout):

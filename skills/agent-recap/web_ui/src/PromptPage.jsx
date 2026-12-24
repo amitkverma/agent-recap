@@ -9,7 +9,7 @@ import {Token} from '@astryxdesign/core/Token';
 import {VStack} from '@astryxdesign/core/VStack';
 import {labelMeaning, noFilesReason, noReplyReason} from './lib/archive.js';
 import {count, formatDuration, formatMoment, formatTokens} from './lib/format.js';
-import {BRANCH_HREF, eventHref, promptHref} from './lib/route.js';
+import {BRANCH_HREF, eventHref, highlightHref, promptHref} from './lib/route.js';
 import {FileList, Fold, Message, Panel, TurnTokens} from './parts.jsx';
 
 function OutsideChanges({changes, when}) {
@@ -61,6 +61,11 @@ export function PromptPage({archive, turn, onStep}) {
           {turn.source === 'recovered' ? <Token size="sm" color="gray" label="Recovered" /> : null}
         </HStack>
         <Text color="secondary" display="block">{facts.join(' · ')}</Text>
+        {turn.highlight ? (
+          <Text display="block" className="written">
+            Part of highlight {turn.highlight.number}: <Link type="inherit" hasUnderline href={highlightHref(turn.highlight.id)}>{turn.highlight.title}</Link>
+          </Text>
+        ) : null}
         {labelMeaning(turn.label) ? <Text display="block">{labelMeaning(turn.label)}</Text> : null}
         {turn.source === 'recovered' ? (
           <Text display="block">This session was recovered from Claude Code's own logs, so it may be incomplete.</Text>

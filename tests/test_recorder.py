@@ -244,6 +244,7 @@ class Endings(RecorderTest):
         turn = self.turn("t1")
         self.assertEqual((turn["state"], turn["reply"]), ("interrupted", None))
         self.assertEqual(self.credits("t1"), {"b.txt": "agent"})
+        self.assertEqual(turn["ended_by"], "user")
         self.write("c.txt", "by hand\n")
         self.event("Interrupt", source="user", reason="stop")      # the second copy
         self.prompt("t2")
@@ -261,11 +262,37 @@ class Endings(RecorderTest):
         finally:
             recorder.time.time = real
         self.assertEqual(self.turn("t2")["state"], "open")
+        self.assertNotIn("ended_by", self.turn("t2"))
+        self.assertEqual((self.turn("t1")["state"], self.turn("t1")["ended_by"]), ("interrupted", "user"))
+
+    def test_a_late_interrupt_that_names_its_prompt(self):
+        self.prompt("t1")
+        self.prompt("t2")
+        self.event("Interrupt", prompt_id="t1")
+        self.assertEqual((self.turn("t1")["ended_by"], self.turn("t2")["state"]), ("user", "open"))
+        self.stop("t2")
+        self.event("Interrupt", prompt_id="t2")
+        self.assertNotIn("ended_by", self.turn("t2"))
+
+    def test_only_the_user_stopping_it_is_noted(self):
+        self.prompt("t1")
+        self.prompt("t2")
+        self.event("SessionEnd", prompt_id="t2", reason="other")
+        for name in ("t1", "t2"):
+            self.assertEqual((self.turn(name)["state"], "ended_by" in self.turn(name)), ("interrupted", False))
+
+    def test_a_stopped_turn_that_goes_on_and_finishes(self):
+        self.prompt("t1")
+        self.event("Interrupt")
+        self.prompt("n1", "<task-notification><task-id>x</task-id></task-notification>")
+        self.stop("n1", "all done")
+        self.assertEqual((self.turn("t1")["state"], "ended_by" in self.turn("t1")), ("done", False))
 
     def test_an_api_error_is_an_interruption(self):
         self.prompt("t1")
         self.event("StopFailure", prompt_id="t1", error="rate_limit", last_assistant_message="API Error")
         turn = self.turn("t1")
+        self.assertNotIn("ended_by", turn)
         self.assertEqual((turn["state"], turn["reply"]), ("interrupted", None))
 
     def test_late_and_repeated_events(self):

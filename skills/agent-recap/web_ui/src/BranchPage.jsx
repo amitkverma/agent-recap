@@ -3,11 +3,13 @@ import {Heading} from '@astryxdesign/core/Heading';
 import {HStack} from '@astryxdesign/core/HStack';
 import {Link} from '@astryxdesign/core/Link';
 import {Text} from '@astryxdesign/core/Text';
+import {Token} from '@astryxdesign/core/Token';
 import {VStack} from '@astryxdesign/core/VStack';
 import {noCommitFilesReason, noCommitsReason, noPromptsNotice, periodText, totals} from './lib/archive.js';
-import {count, formatMoment, formatNumber, formatRange} from './lib/format.js';
-import {eventHref} from './lib/route.js';
-import {Changes, FileList, Fold, Panel, PromptLinks} from './parts.jsx';
+import {count, formatDays, formatMoment, formatNumber, formatRange} from './lib/format.js';
+import {authorText, editedText, writingStatus} from './lib/highlights.js';
+import {eventHref, highlightHref} from './lib/route.js';
+import {Changes, FileList, Fold, Panel, PromptLinks, PromptRefs, Signals} from './parts.jsx';
 
 const OVERVIEW_LIMIT = 8;
 
@@ -58,7 +60,7 @@ function CommitBody({commit, recorded}) {
       ) : null}
       {commit.nearby.length ? (
         <VStack gap={1}>
-          <Heading level={4}>Earlier prompts not in a commit</Heading>
+          <Heading level={4}>Earlier prompts with no commit found</Heading>
           <PromptLinks turns={commit.nearby} />
         </VStack>
       ) : null}
@@ -124,60 +126,172 @@ function Story({archive, open, onToggle}) {
   );
 }
 
+/** Who wrote the text and how much of the branch it covers. */
+function WritingNote({archive, status}) {
+  return (
+    <VStack gap={1}>
+      {status.state === 'current' ? null : (
+        <HStack gap={2} align="center" wrap="wrap">
+          <Token size="sm" color={status.state === 'behind' ? 'yellow' : 'gray'} label={status.text} />
+          <Text type="supporting">{status.detail}</Text>
+        </HStack>
+      )}
+      {status.state === 'none' ? null : (
+        <Text type="supporting" display="block">
+          {authorText(archive)} Stops, test results and change sizes are recorded facts.
+        </Text>
+      )}
+    </VStack>
+  );
+}
+
+function Intent({items}) {
+  return (
+    <Panel title="Intent">
+      <ul className="overview">
+        {items.map((item, index) => (
+          <li key={index}>
+            <Text>{item.text}</Text>{' '}
+            <Text type="supporting">{item.turns.length ? <PromptRefs turns={item.turns} /> : 'Its prompts are no longer on this page'}</Text>
+          </li>
+        ))}
+      </ul>
+    </Panel>
+  );
+}
+
+function Highlights({highlights}) {
+  return (
+    <Panel title="Highlights">
+      {highlights.length ? (
+        <ol className="rows plain">
+          {highlights.map((highlight) => (
+            <li key={highlight.id} className="moment">
+              <span className="moment-number" aria-hidden="true">{highlight.number}</span>
+              <VStack gap={1}>
+                <HStack gap={2} align="center" wrap="wrap">
+                  <Heading level={3}>
+                    <Link type="inherit" color="primary" href={highlightHref(highlight.id)}>{highlight.title}</Link>
+                  </Heading>
+                  {highlight.pinned ? <Token size="sm" color="gray" label="Pinned by the user" /> : null}
+                </HStack>
+                {highlight.reason ? <Text display="block">{highlight.reason}</Text> : null}
+                <Text type="supporting" display="block">
+                  <PromptRefs turns={highlight.turns} />
+                  {` · ${formatDays(highlight.turns[0].started_at, highlight.turns.at(-1).started_at)}`}
+                  {highlight.edited.length ? ` · ${editedText(highlight)}` : ''}
+                </Text>
+                <Signals signals={highlight.signals} />
+              </VStack>
+            </li>
+          ))}
+        </ol>
+      ) : <Text color="secondary" display="block">There are no highlights to show for these prompts.</Text>}
+    </Panel>
+  );
+}
+
+function CommitTitles({commits, onReveal}) {
+  return (
+    <Panel title="What changed">
+      <ul className="overview">
+        {commits.slice(0, OVERVIEW_LIMIT).map((commit) => (
+          <li key={commit.hash}>
+            <Link color="primary" isStandalone href={eventHref(`commit/${commit.hash}`)} onClick={() => onReveal([`commit/${commit.hash}`])}>
+              {commit.title || commit.short}
+            </Link>
+          </li>
+        ))}
+      </ul>
+      {commits.length > OVERVIEW_LIMIT ? (
+        <Text type="supporting">and {count(commits.length - OVERVIEW_LIMIT, 'more commit')}</Text>
+      ) : null}
+    </Panel>
+  );
+}
+
+function Commits({archive, open, onToggle}) {
+  return (
+    <VStack gap={6}>
+      <Panel title="Commits">
+        {archive.commits.length ? null : <Text color="secondary" display="block">{noCommitsReason(archive)}</Text>}
+        <Story archive={archive} open={open} onToggle={onToggle} />
+      </Panel>
+      {archive.loose.length ? (
+        <Panel title="Prompts with no commit found">
+          <PromptLinks turns={archive.loose} />
+        </Panel>
+      ) : null}
+      {archive.generatedAt ? <Text type="supporting">Built {formatMoment(archive.generatedAt)}</Text> : null}
+    </VStack>
+  );
+}
+
 export function BranchPage({archive, open, onToggle, onReveal, missingTarget}) {
-  const {branch, commits, counts} = archive;
+  const {branch, commits, counts, summary, intent, highlights} = archive;
   const notice = noPromptsNotice(archive);
+  const status = writingStatus(archive);
+  const isWritten = Boolean(status) && status.state !== 'none';
   const facts = [
     branch.owner,
     branch.base && `from ${branch.base}`,
     periodText(archive) || formatRange(branch.started_at, branch.ended_at),
   ].filter(Boolean);
-  return (
-    <section className="columns">
-      <VStack gap={6}>
-        <VStack gap={2}>
-          {archive.repo ? <Text type="supporting">{archive.repo}</Text> : null}
-          <Heading level={1} id="page-title" tabIndex={-1} className="branch-name">{branch.name}</Heading>
-          <Text color="secondary" display="block">{facts.join(' · ')}</Text>
+  const stats = counts.commits || counts.prompts ? <Stats counts={counts} /> : null;
+  const titles = !summary && commits.length ? <CommitTitles commits={commits} onReveal={onReveal} /> : null;
+  const recovered = branch.recovered && !notice ? (
+    <Banner status="info" title="Some sessions were recovered afterwards" description="They come from Claude Code's own logs and may be incomplete." />
+  ) : null;
+
+  const head = (
+    <VStack gap={2}>
+      {archive.repo ? <Text type="supporting">{archive.repo}</Text> : null}
+      <Heading level={1} id="page-title" tabIndex={-1} className="branch-name">{branch.name}</Heading>
+      <Text color="secondary" display="block">{facts.join(' · ')}</Text>
+    </VStack>
+  );
+  const missing = missingTarget ? (
+    <Banner status="warning" title="That link points to something not in this recap" description="It may have been rewritten since, or be older than the period shown." />
+  ) : null;
+
+  if (!isWritten) {
+    return (
+      <section className="columns">
+        <VStack gap={6}>
+          {head}
+          {status ? <WritingNote archive={archive} status={status} /> : null}
+          {stats}
+          {missing}
+          {notice ? <Banner status="info" title={notice.title} description={notice.detail || undefined} /> : recovered}
+          {titles}
         </VStack>
-        {counts.commits || counts.prompts ? <Stats counts={counts} /> : null}
-        {missingTarget ? (
-          <Banner status="warning" title="That link points to something not in this recap" description="It may have been rewritten since, or be older than the period shown." />
-        ) : null}
-        {notice ? (
-          <Banner status="info" title={notice.title} description={notice.detail || undefined} />
-        ) : branch.recovered ? (
-          <Banner status="info" title="Some sessions were recovered afterwards" description="They come from Claude Code's own logs and may be incomplete." />
-        ) : null}
-        {commits.length ? (
-          <Panel title="What changed">
-            <ul className="overview">
-              {commits.slice(0, OVERVIEW_LIMIT).map((commit) => (
-                <li key={commit.hash}>
-                  <Link color="primary" isStandalone href={eventHref(`commit/${commit.hash}`)} onClick={() => onReveal([`commit/${commit.hash}`])}>
-                    {commit.title || commit.short}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-            {commits.length > OVERVIEW_LIMIT ? (
-              <Text type="supporting">and {count(commits.length - OVERVIEW_LIMIT, 'more commit')}</Text>
-            ) : null}
-          </Panel>
-        ) : null}
-      </VStack>
-      <VStack gap={6}>
-        <Panel title="Commits">
-          {commits.length ? null : <Text color="secondary" display="block">{noCommitsReason(archive)}</Text>}
-          <Story archive={archive} open={open} onToggle={onToggle} />
-        </Panel>
-        {archive.loose.length ? (
-          <Panel title="Prompts not in a commit">
-            <PromptLinks turns={archive.loose} />
-          </Panel>
-        ) : null}
-        {archive.generatedAt ? <Text type="supporting">Built {formatMoment(archive.generatedAt)}</Text> : null}
-      </VStack>
-    </section>
+        <Commits archive={archive} open={open} onToggle={onToggle} />
+      </section>
+    );
+  }
+  // The story in words comes first. Counts and commits follow, for those who want them.
+  return (
+    <VStack gap={8}>
+      <section className="columns">
+        <VStack gap={6}>
+          {head}
+          {missing}
+          <VStack gap={2}>
+            {summary ? <Text size="lg" as="p" display="block" className="written">{summary}</Text> : null}
+            <WritingNote archive={archive} status={status} />
+          </VStack>
+          {intent.length ? <Intent items={intent} /> : null}
+          {titles}
+        </VStack>
+        <Highlights highlights={highlights} />
+      </section>
+      <section className="columns after">
+        <VStack gap={6}>
+          {stats}
+          {recovered}
+        </VStack>
+        <Commits archive={archive} open={open} onToggle={onToggle} />
+      </section>
+    </VStack>
   );
 }

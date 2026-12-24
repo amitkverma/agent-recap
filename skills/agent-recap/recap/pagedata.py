@@ -7,6 +7,7 @@ import sys
 from datetime import datetime, timedelta, timezone
 
 import gitread
+import writing
 from gitread import git
 from linker import branches_of, link, seconds
 from snapshot import is_secret
@@ -28,8 +29,10 @@ MARK = "\x01"       # starts a commit; every line of a diff starts with somethin
 def build(store, cwd, branch=None):
     """Write the page data for `branch` (default: the current one). Returns its path."""
     cwd = find_repo(cwd)[0]         # git reads paths from the folder it runs in
+    with store.lock():              # so that no deletion is half done
+        deletions = store.deletions()
     sessions = store.sessions()
-    recorded = _recorded_turns(sessions)
+    recorded = recorded_turns(sessions)
     view = _View(cwd, branch, [turn for _, turn in recorded])
     patches = {turn["id"]: store.patch(turn["id"]) for turn in view.turns}
     if (view.gone or view.landed) and not view.commits:
@@ -62,6 +65,8 @@ def build(store, cwd, branch=None):
                and seconds(c.get("to")) >= view.since]
     times = [c["at"] for c in commits] + [
         t for turn in turns for t in (turn["started_at"], turn["ended_at"]) if t]
+    with store.lock():
+        text = writing.stored(store, view.label)
     data = {
         "version": 2,
         "generated_at": _utc(datetime.now(timezone.utc)),
@@ -73,12 +78,23 @@ def build(store, cwd, branch=None):
                    "since": _utc(datetime.fromtimestamp(view.since, timezone.utc)) if view.since else None,
                    "started_at": min(times, key=seconds, default=None),
                    "ended_at": max(times, key=seconds, default=None)},
-        "summary": None, "intent": None, "highlights": [],
+        **writing.for_page(text, turns),
         "commits": commits, "turns": turns, "outside": outside,
     }
     path = store.path("page", safe_id(view.label) + ".json")
-    write_private(path, _fit(hide_secrets(data)))
+    shown = _fit(hide_secrets(data))
+    with store.lock():
+        if store.deletions() != deletions:      # what was read above may be gone
+            raise SystemExit("Recordings were deleted just now. Run this again.")
+        write_private(path, shown)
     return path
+
+
+def page_name(cwd, branch=None):
+    """The name `build` gives the page for `branch`, without building it."""
+    cwd = find_repo(cwd)[0]
+    name = branch or gitread.current_branch(cwd)
+    return _own_name(cwd, name) if name else _detached(gitread.head(cwd))
 
 
 # which commits and Turns ----------------------------------------------
@@ -97,9 +113,8 @@ class _View:
         self.tip = None
         main = gitread.main_branch(cwd)
         tip = _tip(cwd, self.name) if self.name else gitread.head(cwd)
-        if tip and self.name and not _ref(cwd, "refs/heads/" + self.name) \
-                and _ref(cwd, "refs/remotes/" + self.name):
-            self.name = self.label = self.name.partition("/")[2]    # asked for as origin/name
+        if tip and self.name:
+            self.name = self.label = _own_name(cwd, self.name)
         self.turns = [t for t in turns if self.name and self.name in branches_of(t)]
         self.recorded = bool(self.turns)
         if self.name and not tip and self.name != current:
@@ -135,10 +150,20 @@ class _View:
                 seconds(t.get("started_at")) or seconds(t.get("ended_at"))) >= self.since]
 
         if not self.name:
-            self.label = "%s (detached)" % (tip or "")[:7]
+            self.label = _detached(tip)
             known = {c["hash"] for c in self.commits} | {tip}
             self.turns = [t for t in turns if not t.get("branch") and t.get("head_after") in known]
             self.recorded = bool(self.turns)
+
+
+def _own_name(cwd, name):
+    """`name`, or "x" when it was given as "origin/x"."""
+    remote = not _ref(cwd, "refs/heads/" + name) and _ref(cwd, "refs/remotes/" + name)
+    return name.partition("/")[2] if remote else name
+
+
+def _detached(tip):
+    return "%s (detached)" % (tip or "")[:7]
 
 
 def _commit(cwd, revision):
@@ -336,7 +361,7 @@ def _resolved(body):
 
 # recordings -----------------------------------------------------------
 
-def _recorded_turns(sessions):
+def recorded_turns(sessions):
     """Every (Session, Turn), oldest first. A live copy of a Turn beats a recovered one."""
     found = {}
     for session in sorted(sessions, key=lambda s: s.get("source") == "live"):

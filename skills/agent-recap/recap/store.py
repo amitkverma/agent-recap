@@ -10,6 +10,8 @@
             outside.jsonl          changes made between Turns
             state/                 locks, open-turn bookkeeping, latest snapshots
             page/                  generated page data
+            writing/<branch>.json  the summary, intent and highlights of a branch
+            briefs/                what a helper agent reads before writing them
 
 Everything is created readable by the user alone, and known key patterns are
 hidden before any text is written.
@@ -41,6 +43,7 @@ HINTS = ("PRIVATE KEY", "sk-", "ghp_", "gho_", "ghu_", "ghs_", "ghr_", "github_p
 KEY_END = re.compile(r"-----END [A-Z ]*PRIVATE KEY(?: BLOCK)?-----")
 KEY_LINE = re.compile(r"[+\- ]?[ \t]*[\"']?[A-Za-z0-9+/=\\]*\r?")      # as it is, or in a diff
 HIDDEN = "[hidden]"
+DAMAGED = ".damaged-"       # then hex: ends the name of a branch's text that was moved aside
 SAFE_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}")
 
 
@@ -143,11 +146,15 @@ def write_private(path, text):
         raise
 
 
+def _names(folder):
+    return os.listdir(folder) if os.path.isdir(folder) else []
+
+
 def read_json(path, fallback=None):
     try:
         with open(path, encoding="utf-8") as handle:
             return json.load(handle)
-    except (OSError, ValueError):
+    except (OSError, ValueError, RecursionError):
         return fallback
 
 
@@ -286,16 +293,24 @@ class Store:
     def _deleted(self):
         return read_json(self.path("deleted.json")) or {}
 
+    def deletions(self):
+        """A value that changes with every deletion."""
+        return self._deleted().get("last")
+
     def is_deleted(self, turn):
+        return self.any_deleted([turn])
+
+    def any_deleted(self, turns):
         record = self._deleted()
-        return (turn["id"] in record.get("turns", [])
-                or _started(turn) < record.get("before", ""))
+        gone, before = set(record.get("turns", [])), record.get("before", "")
+        return any(turn["id"] in gone or _started(turn) < before for turn in turns)
 
     def _remember_deleted(self, turn_ids=(), before=None):
         record = self._deleted()
         record["turns"] = sorted({*record.get("turns", []), *turn_ids})
         if before:
             record = {"before": before}
+        record["last"] = os.urandom(8).hex()
         write_private(self.path("deleted.json"), json.dumps(record))
 
     def delete_branch(self, branch):
@@ -323,7 +338,32 @@ class Store:
             rest = [c for c in self.outside() if not was_on(c)]
             write_private(self.path("outside.jsonl"), "".join(json.dumps(c) + "\n" for c in rest))
             shutil.rmtree(self.path("page"), ignore_errors=True)
+            self._delete_writing(branch, ids)
         return len(ids)
+
+    def _delete_writing(self, branch, turn_ids):
+        """Drop the text and briefs about `branch`, and any others that draw on
+        these Turns. One that is damaged may hold anything, so it goes too."""
+        texts, briefs = self.path("writing"), self.path("briefs")
+        found = {os.path.join(texts, name): os.path.join(texts, name) for name in _names(texts)}
+        for folder in (os.path.join(briefs, name) for name in _names(briefs)):
+            for code in _names(folder):
+                found[os.path.join(folder, code)] = os.path.join(folder, code, "index.json")
+        aside = re.compile(r"\.json%s[0-9a-f]+\Z" % re.escape(DAMAGED))
+        for path, about in found.items():
+            record = read_json(about)
+            record = record if isinstance(record, dict) else {}
+            covers = record.get("covers")
+            whole = isinstance(record.get("branch"), str) and isinstance(covers, (dict, list)) \
+                and all(isinstance(turn_id, str) for turn_id in covers)
+            if not whole or aside.search(path) or record["branch"] == branch or not set(turn_ids).isdisjoint(covers):
+                if os.path.isdir(path):
+                    shutil.rmtree(path, ignore_errors=True)
+                else:
+                    os.unlink(path)
+        for folder in _names(briefs):
+            with contextlib.suppress(OSError):
+                os.rmdir(os.path.join(briefs, folder))      # refused unless empty
 
     def delete_all(self):
         """Drop every recording and stop recording. Only the time is kept."""

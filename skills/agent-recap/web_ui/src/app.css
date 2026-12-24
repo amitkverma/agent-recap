@@ -4,7 +4,7 @@
 html {
   background: var(--color-background-surface);
   /* Keeps focused rows clear of the timeline fixed to the bottom. */
-  scroll-padding-block: var(--spacing-4) 220px;
+  scroll-padding-block: var(--spacing-4) 200px;
 }
 
 .app {
@@ -33,10 +33,12 @@ html {
 }
 
 .branch-name,
+.written,
+.overview,
+.moment,
 .recorded,
 .clamp,
-.row,
-.overview {
+.row {
   overflow-wrap: anywhere;
 }
 
@@ -44,6 +46,74 @@ html {
   max-width: 75ch;
   margin: 0;
   white-space: pre-wrap;
+}
+
+/* Text the agent wrote. It keeps no layout of its own, unlike recorded text. */
+.written {
+  max-width: 70ch;
+  margin: 0;
+}
+
+.after {
+  padding-block-start: var(--spacing-8);
+  border-block-start: var(--border-width) solid var(--color-border-emphasized);
+}
+
+.small-heading {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm);
+}
+
+.narrow-only {
+  display: none;
+}
+
+/* Highlights in a list */
+
+.moment {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--spacing-3);
+  padding-block: var(--spacing-3);
+}
+
+.moment:first-child {
+  padding-block-start: var(--spacing-1);
+}
+
+/* The same number and colour as the bar on the timeline. */
+.moment-number {
+  display: grid;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--radius-inner);
+  background: var(--color-background-blue);
+  color: var(--color-text-blue);
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  line-height: 1;
+  place-items: center;
+}
+
+.signals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-1) var(--spacing-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.signals li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-1) var(--spacing-2);
+  align-items: center;
+}
+
+.skipped {
+  padding-inline-start: var(--spacing-4);
+  border-inline-start: 3px dotted var(--color-border-emphasized);
 }
 
 .stat {
@@ -211,7 +281,6 @@ html {
 .timeline {
   --commit-row: 24px;
   --point-row: 28px;
-  --outside-row: 0px;
   --date-row: 18px;
   --date-rows: 1;
   position: sticky;
@@ -223,6 +292,11 @@ html {
   padding: var(--spacing-3) var(--spacing-8);
   border-block-start: var(--border-width) solid var(--color-border-emphasized);
   background: var(--color-background-surface);
+}
+
+/* Cancels the page's scroll padding, or focusing something here would move the page. */
+.timeline :is(a, button) {
+  scroll-margin-block-end: -200px;
 }
 
 .preview {
@@ -240,24 +314,108 @@ html {
   scrollbar-width: thin;
 }
 
+/* One column per prompt. Highlights sit in the first row, over the prompts they cover. */
 .track {
-  display: flex;
-  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(var(--turns), minmax(24px, 1fr)) var(--end);
+  row-gap: var(--spacing-1);
   padding: 0 var(--spacing-4) var(--spacing-2);
+}
+
+.spans,
+.slots,
+.pieces {
+  display: contents;
   list-style: none;
 }
 
-.points .slot {
+.slot {
   position: relative;
-  flex: 1 0 24px;
-  height: calc(var(--commit-row) + var(--point-row) + var(--outside-row) + var(--date-row) * var(--date-rows));
+  grid-row: 2;
 }
 
-.points .slot.end {
-  flex-grow: 0;
+.points .slot {
+  height: calc(var(--commit-row) + var(--point-row) + var(--date-row) * var(--date-rows));
 }
 
-.timeline:has(.mark.outside) { --outside-row: 24px; }
+.span {
+  position: relative;
+  grid-row: 1;
+  height: 24px;
+  margin-inline: 1px;
+  border-radius: var(--radius-inner);
+  /* The blue is see-through in dark mode, and a dashed line can pass behind. */
+  background: linear-gradient(var(--color-background-blue), var(--color-background-blue)) var(--color-background-surface);
+  color: var(--color-text-blue);
+  font-size: var(--font-size-sm);
+  line-height: 24px;
+  text-decoration: none;
+  /* A long title must not widen the prompts under it. */
+  container-type: inline-size;
+}
+
+/* Tints the prompts below, so it's plain which ones a bar covers. */
+.points .span::after {
+  content: '';
+  position: absolute;
+  inset-block-start: 100%;
+  inset-inline: 0;
+  height: calc(var(--spacing-1) + var(--commit-row) + var(--point-row));
+  border-radius: 0 0 var(--radius-inner) var(--radius-inner);
+  background: inherit;
+  opacity: 0.35;
+  pointer-events: none;
+}
+
+.span:hover,
+.span.holds {
+  box-shadow: inset 0 0 0 1px currentColor;
+}
+
+.span.open {
+  background: var(--color-text-blue);
+  color: var(--color-background-surface);
+}
+
+.points .span.open::after {
+  opacity: 0.2;
+}
+
+/* Stays in sight while a long bar scrolls past. */
+.span-label {
+  position: sticky;
+  inset-inline-start: 0;
+  display: flex;
+  width: max-content;
+  max-width: 100%;
+}
+
+.span-number {
+  flex: none;
+  min-width: 22px;
+  font-weight: 600;
+  text-align: center;
+}
+
+.span-title {
+  overflow: hidden;
+  padding-inline-end: var(--spacing-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@container (max-width: 72px) {
+  .span-title { display: none; }
+  .span-label { width: auto; justify-content: center; }
+}
+
+.join {
+  grid-row: 1;
+  align-self: center;
+  margin-inline: 12px;
+  border-block-start: 2px dashed var(--color-border-blue);
+}
+
 .timeline:has(.date.row-1) { --date-rows: 2; }
 
 /* The line the points sit on */
@@ -294,6 +452,12 @@ html {
   border-radius: var(--radius-full);
 }
 
+.shape.highlight {
+  width: 20px;
+  border-radius: var(--radius-inner);
+  background: var(--color-background-blue);
+  box-shadow: inset 0 0 0 1px var(--color-text-blue);
+}
 .shape.changed { background: var(--color-text-primary); }
 .shape.quiet {
   border: 2px solid var(--color-icon-secondary);
@@ -318,6 +482,12 @@ html {
   clip-path: polygon(50% 0, 100% 100%, 0 100%);
 }
 
+/* Prompts outside every highlight stay small. */
+.points:has(.span) .slot:not(.held) .point .shape {
+  width: 10px;
+  height: 10px;
+}
+
 .points .point:hover .shape {
   transform: scale(1.25);
 }
@@ -328,6 +498,7 @@ html {
 }
 
 .point:focus-visible,
+.span:focus-visible,
 .mark:focus-visible {
   border-radius: var(--radius-inner);
   outline: var(--focus-outline-width) solid var(--focus-outline-color);
@@ -339,19 +510,22 @@ html {
   text-decoration: none;
 }
 
-.points .mark {
+/* Over the gap between two prompts. A commit and an outside change share it. */
+.points .marks {
   position: absolute;
   z-index: 1;
   inset-block-start: 0;
   inset-inline-start: -12px;
-  display: grid;
+  display: flex;
   width: 24px;
-  height: 24px;
-  place-items: center;
+  height: var(--commit-row);
 }
 
-.points .mark.outside {
-  inset-block-start: calc(var(--commit-row) + var(--point-row));
+.points .mark {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  place-items: center;
 }
 
 .points .mark-name {
@@ -360,7 +534,7 @@ html {
 
 .date {
   position: absolute;
-  inset-block-start: calc(var(--commit-row) + var(--point-row) + var(--outside-row));
+  inset-block-start: calc(var(--commit-row) + var(--point-row));
   inset-inline-start: 50%;
   color: var(--color-text-secondary);
   font-size: var(--font-size-sm);
@@ -393,14 +567,14 @@ html {
 /* Prompt cards */
 
 .cards .track {
-  gap: var(--spacing-3);
+  grid-template-columns: repeat(var(--turns), auto) auto;
+  column-gap: var(--spacing-3);
   /* Room for the focus ring, and for a scrollbar that floats over the end. */
   padding: var(--spacing-1) var(--spacing-1) var(--spacing-3);
 }
 
 .cards .slot {
   display: flex;
-  flex: none;
   gap: var(--spacing-3);
 }
 
@@ -474,6 +648,11 @@ html {
   .columns {
     grid-template-columns: minmax(0, 1fr);
   }
+
+  /* Astryx sets the display of its own components in a layer, so this wins. */
+  .page .narrow-only {
+    display: flex;
+  }
 }
 
 @media (max-width: 600px) {
@@ -489,8 +668,17 @@ html {
     flex-wrap: wrap;
   }
 
-  .controls > :last-child {
+  .toggles {
     margin-inline-start: auto;
+  }
+
+  .toggles .narrow-only {
+    display: flex;
+  }
+
+  /* The key takes three lines here, so it opens on request. */
+  .legend:not(.shown) {
+    display: none;
   }
 
   .points .preview {

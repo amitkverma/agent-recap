@@ -1,8 +1,8 @@
 # Agent Recap
 
-**See the prompts behind a branch, next to the commits they produced.**
+**See the story of a branch: what was wanted, what was decided, and the prompts behind each commit.**
 
-Agent Recap records your Claude Code sessions in the repos you choose. `/agent-recap` then opens a page on your own machine showing the branch's commits, and the prompts, replies and code changes that led to them.
+Agent Recap records your Claude Code sessions in the repos you choose. `/agent-recap` then opens a page on your own machine with a plain summary of the branch, its intent and up to seven highlights, followed by the commits, prompts, replies and code changes behind them.
 
 You need Python 3.9 or newer, git, and macOS or Linux. There is nothing else to install.
 
@@ -37,7 +37,19 @@ In Claude Code, inside your repo:
 
 The first time in each repo, it lists what turning on recording would change and asks before doing it. After that, it opens the page for the branch you are on.
 
-The skill only runs when you call it. You can also ask it for another branch, to delete recordings, or to turn recording off.
+The skill only runs when you call it. You can also ask it for another branch, to rename or pin a highlight, to start the text over, to delete recordings, or to turn recording off.
+
+### How the summary gets written
+
+When the branch has prompts that aren't written up yet, `/agent-recap` starts a helper agent before opening the page. With nothing new, the page opens straight away.
+
+- **What it reads:** the branch's prompts and replies, shortened, with facts such as files changed and test counts. It can look up a full prompt, reply or code change when it needs to.
+- **Where that goes:** to the model, through your own Claude Code, so your prompts and replies are **sent to the model again**. Nothing else receives them.
+- **What it costs:** in trials on branches of 2 to 39 prompts, a run took 15 seconds to a minute and used roughly 40,000 to 370,000 tokens, most of them cheap re-reads from cache. With Sonnet that is about $0.05 to $0.32 at API prices, or part of your plan's usage. Longer branches cost more, and later updates cost less because only new prompts are read in detail.
+- **How far to trust it:** an agent wrote it, so it can be wrong. Every highlight and intent item links to the prompts it came from. The program checks that those prompts exist, not that the text is right.
+- **Your changes win:** a title or summary you had changed, and a highlight you pinned, are never overwritten. A summary you changed therefore stays as it is while the branch moves on, until you ask to release it.
+
+If the helper fails, the page still opens, with commit titles in place of the summary.
 
 ### What turning on a repo does
 
@@ -62,6 +74,10 @@ python3 ~/.claude/skills/agent-recap/recap <command>
 | `on` | Shows what turning on this repo would change. Add `--yes` to do it |
 | `open` | Builds and opens the page. Takes `--branch NAME`, `--port N` and `--no-browser` |
 | `build` | Writes the page data and prints where it is |
+| `brief` | Prepares what the helper reads. Takes `--branch NAME`, and `--again` to start over |
+| `look P12` | Prints a prompt, its reply and its changes in full |
+| `save` | Checks and stores the helper's text |
+| `change` | Lists the highlights, or renames, rewords or pins one |
 | `recover` | Copies in past sessions from Claude Code's transcripts |
 | `delete --branch NAME` | Deletes what was recorded on a branch |
 | `delete --all` | Deletes everything recorded for this repo, and turns it off |
@@ -76,18 +92,19 @@ Everything is in `~/.agent-recap/`, in one folder per repo, shared by that repo'
 - **Your prompts and the agent's final replies**, in plain, unencrypted files. Only your user account can read them, but so can any program you run, and any backup of your home folder.
 - **The code changes each prompt made**, including work you never committed.
 - **Facts about each prompt**, such as times, branch, tools used, test counts, model and tokens.
+- **The written summary, intent and highlights**, and the shortened text the helper read.
 
 Large files, binary files and files that look like secrets, such as `.env`, are recorded by name only. Files git ignores are skipped.
 
 **Hiding keys is a safety net only.** Text matching known key formats, such as GitHub or AWS keys, is replaced with `[hidden]` before it is saved. Passwords, unusual keys and private business details are not caught. If a repo's conversations are too sensitive to keep in plain files, don't turn it on.
 
-The page is served on `127.0.0.1`, so other machines can't open it. Agent Recap sends nothing anywhere, and only ever reads from git.
+The page is served on `127.0.0.1`, so other machines can't open it. The program itself sends nothing anywhere, and only ever reads from git. The helper that writes the summary does send recorded text to the model, as described above.
 
 ---
 
 ## Limits
 
-- **Not available yet:** written summaries, highlights, a page for the whole repo, and sharing with teammates. For now a recap is commits and prompts.
+- **Not available yet:** a page for the whole repo, and sharing with teammates.
 - **Recovered sessions can be incomplete.** They may show the wrong branch or miss changes made by shell commands, and they rely on a transcript format that Claude Code can change at any time.
 - **Your own edits during a prompt** can't be told apart from changes the agent made with shell commands.
 - **Deleting a recording doesn't delete Claude Code's transcript.** agent-recap won't copy a deleted prompt back in, but the original stays in `~/.claude/projects/` until Claude Code removes it.
@@ -122,6 +139,7 @@ claude --plugin-dir /path/to/agent-recap
 ```
 skills/agent-recap/
 ├── SKILL.md     what the agent follows
+├── writer.md    what the helper that writes the summary follows
 ├── recap/       the program: recorder, storage, page data, server
 ├── page/        the built page, checked in
 └── web_ui/      the page's source (see its README)

@@ -8,9 +8,10 @@ import {Section} from '@astryxdesign/core/Section';
 import {Text} from '@astryxdesign/core/Text';
 import {Token} from '@astryxdesign/core/Token';
 import {VStack} from '@astryxdesign/core/VStack';
-import {creditText, labelName, missingDiffReason} from './lib/archive.js';
+import {creditText, endText, labelName, missingDiffReason} from './lib/archive.js';
 import {parseDiff} from './lib/diff.js';
 import {count, formatMoment, formatNumber} from './lib/format.js';
+import {turnRefs} from './lib/highlights.js';
 import {promptHref} from './lib/route.js';
 import {oneLine, parseText} from './lib/text.js';
 
@@ -43,7 +44,7 @@ export function Fold({trigger, isOpen, onToggle, children, ...props}) {
   );
 }
 
-function Diff({file, commit}) {
+export function Diff({file, commit}) {
   const rows = useMemo(
     // The first hunk marker says nothing unless it names a function.
     () => parseDiff(file.diff).filter((row, index) => index || row.kind !== 'hunk' || row.code),
@@ -121,10 +122,10 @@ const spanOf = (span, index) => {
   return span.text;
 };
 
-function RecordedText({text}) {
+function RecordedText({text, limit}) {
   const [all, setAll] = useState(false);
-  const isLong = text.length > LONG_TEXT && !all;
-  const blocks = useMemo(() => parseText(isLong ? `${text.slice(0, LONG_TEXT)}…` : text), [text, isLong]);
+  const isLong = text.length > limit && !all;
+  const blocks = useMemo(() => parseText(isLong ? `${text.slice(0, limit)}…` : text), [text, limit, isLong]);
   return (
     <VStack gap={3}>
       {blocks.map((block, index) => block.kind === 'code' ? (
@@ -141,21 +142,57 @@ function RecordedText({text}) {
   );
 }
 
-export function Message({from, text, missing}) {
+/** One side of an exchange. `title` and `level` are for pages that show several. */
+export function Message({from, text, missing, title, level = 2, limit = LONG_TEXT, children}) {
   return (
     <Section variant="muted" padding={4} className={`message ${from}`}>
       <VStack gap={2}>
-        <Heading level={2}>{from === 'prompt' ? 'Prompt' : 'Reply'}</Heading>
-        {text ? <RecordedText text={text} /> : <Text color="secondary" display="block">{missing}</Text>}
+        <Heading level={level}>{title || (from === 'prompt' ? 'Prompt' : 'Reply')}</Heading>
+        {text ? <RecordedText text={text} limit={limit} /> : <Text color="secondary" display="block">{missing}</Text>}
+        {children}
       </VStack>
     </Section>
+  );
+}
+
+/** "Prompts 4–6, 9", each part a link. */
+export function PromptRefs({turns}) {
+  if (!turns.length) return null;
+  return (
+    <span className="refs">
+      {turns.length === 1 ? null : 'Prompts\u00a0'}
+      {turnRefs(turns).map((ref, index) => (
+        <span key={ref.id}>
+          {index ? ', ' : ''}
+          <Link type="inherit" hasUnderline href={promptHref(ref.id)} label={ref.name}>{turns.length === 1 ? ref.name : ref.text}</Link>
+        </span>
+      ))}
+    </span>
+  );
+}
+
+/** Signals in words, each with the prompts it was seen in. */
+export function Signals({signals, says = true}) {
+  if (!signals.length) return null;
+  return (
+    <ul className="signals">
+      {signals.map((signal) => (
+        <li key={signal.kind}>
+          <Token size="sm" color={signal.color} label={signal.text} />
+          <Text type="supporting">
+            <PromptRefs turns={signal.turns} />
+            {says && !signal.recorded ? " · agent's reading" : ''}
+          </Text>
+        </li>
+      ))}
+    </ul>
   );
 }
 
 export function TurnTokens({turn}) {
   return (
     <>
-      {turn.state === 'interrupted' ? <Token size="sm" color="orange" label="Interrupted" /> : null}
+      {endText(turn) ? <Token size="sm" color="orange" label={endText(turn)} /> : null}
       {turn.state === 'open' ? <Token size="sm" color="blue" label="In progress" /> : null}
       {turn.incomplete ? <Token size="sm" color="yellow" label="Not fully recorded" /> : null}
       {turn.label ? <Token size="sm" color="gray" label={labelName(turn.label)} /> : null}

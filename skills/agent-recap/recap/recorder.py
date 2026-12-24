@@ -234,6 +234,7 @@ class _Recorder:
             self.expect_span(turn_id)
             if turn:
                 turn.update({"state": "done", "reply": reply or turn["reply"], "ended_at": self.now()})
+                turn.pop("ended_by", None)      # a background task woke it again
                 turn["model"] = _text(self.payload, "model") or turn["model"]
             self.me["active"] = None
             self.settle(cut=turn_id)
@@ -253,18 +254,35 @@ class _Recorder:
 
     def interrupt(self):
         """Esc, or an API error. The payload may not say which prompt it ended."""
+        by_user = _text(self.payload, "hook_event_name") == "Interrupt"
         turn_id = self.me["prompts"].get(self.prompt_id) or self.me["active"]
         # The next prompt can be sent while this hook is still starting.
         if turn_id is None or turn_id != self.me["active"] or self.me["opened"] > self.arrived:
+            if by_user:
+                self.stopped_late(turn_id)
             return
         self.me["stopped"].append(turn_id)
         self.expect_span(turn_id)
         turn = self.turn(turn_id)
         if turn:
             turn.update({"state": "interrupted", "ended_at": self.now()})
+            turn.pop("ended_by", None)
+            if by_user:
+                turn["ended_by"] = "user"
         self.me["active"] = None
         self.settle(cut=turn_id)
         self.finish()
+
+    def stopped_late(self, turn_id):
+        """The next prompt overtook this event and ended the Turn. Note who stopped it."""
+        turns = (self.session(self.id) or {}).get("turns") or []
+        if turn_id == self.me["active"]:        # not named, so it was the one before
+            turn_id = next((before["id"] for before, turn in zip(turns, turns[1:]) if turn["id"] == turn_id), None)
+        turn = self.turn(turn_id)
+        if turn and turn["state"] == "interrupted" and turn_id not in self.me["stopped"]:
+            self.me["stopped"].append(turn_id)
+            turn["ended_by"] = "user"
+            self.save()
 
     def session_end(self):
         if self.was_over:

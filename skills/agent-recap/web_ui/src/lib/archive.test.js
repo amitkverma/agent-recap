@@ -4,6 +4,7 @@ import test from 'node:test';
 import {
   buildArchive,
   creditText,
+  endText,
   dataProblem,
   labelName,
   missingDiffReason,
@@ -91,16 +92,25 @@ test('says why nothing is shown', () => {
   assert.equal(missingDiffReason({...file, diff: '@@ -1 +1 @@'}), '');
 
   const turn = {files: [], state: 'done', source: 'live', reply: null};
-  assert.match(noFilesReason({...turn, state: 'interrupted'}), /stopped/);
+  assert.match(noFilesReason({...turn, state: 'interrupted'}), /^Ended before finishing, and no file changes/);
+  assert.match(noFilesReason({...turn, state: 'interrupted', ended_by: 'user'}), /^Stopped by the user, and/);
   assert.match(noFilesReason({...turn, state: 'open'}), /not finished/);
   assert.match(noFilesReason({...turn, source: 'recovered'}), /some may be missing/);
   assert.equal(noFilesReason({...turn, files: [file]}), '');
-  assert.match(noReplyReason({...turn, state: 'interrupted'}), /Stopped/);
+  assert.match(noReplyReason({...turn, state: 'interrupted'}), /^Ended before finishing/);
+  assert.match(noReplyReason({...turn, state: 'interrupted', ended_by: 'user'}), /^Stopped by the user/);
   assert.equal(noReplyReason({...turn, reply: 'Done.'}), '');
 });
 
+test('says the user stopped a prompt only when that was recorded', () => {
+  const {turnById} = buildArchive(sample());
+  assert.equal(endText(turnById.get('turn-05')), 'Stopped by the user');
+  assert.equal(endText(turnById.get('turn-07')), 'Ended before finishing');
+  assert.equal(endText(turnById.get('turn-01')), '');
+});
+
 test('names labels and credit in words, and stays quiet about unknown ones', () => {
-  assert.deepEqual(['discussion', 'reworked', 'not_committed', null].map(labelName), ['Discussion', 'Reworked', 'Not committed', '']);
+  assert.deepEqual(['discussion', 'reworked', 'not_committed', null].map(labelName), ['Discussion', 'Reworked', 'No commit found', '']);
   assert.deepEqual(['agent', 'prompt', 'shared', undefined].map(creditText), [
     'made by the agent', 'changed during this prompt', 'shared with another session', '',
   ]);
@@ -112,7 +122,7 @@ test('never claims a prompt changed nothing, only that nothing was recorded', ()
   assert.match(noFilesReason(turnById.get('turn-15')), /^No file changes were recorded\..*git ignores are left out/);
   assert.equal(noFilesReason(turnById.get('turn-13')), 'No file changes were recorded.');
   assert.match(noFilesReason({files: [], incomplete: true, state: 'interrupted'}), /could not be fully recorded/);
-  assert.equal(labelMeaning('not_committed'), 'Not in any commit on this branch.');
+  assert.equal(labelMeaning('not_committed'), 'No commit on this branch matches its changes.');
 });
 
 test('explains merges and commits too large to show', () => {

@@ -14,9 +14,153 @@
   "started_at": "2026-11-02T09:12:00Z",
   "ended_at": "2026-11-09T09:41:00Z"
  },
- "summary": null,
- "intent": null,
- "highlights": [],
+ "writing": {
+  "state": "behind",
+  "written_at": "2026-11-09T09:25:00Z",
+  "covered": 13,
+  "of": 15,
+  "edited": true,
+  "left_out": 1,
+  "summary_at": "2026-11-09T09:22:00Z",
+  "summary_behind": 2
+ },
+ "summary": "Adding a photo used to be slow and could fail without a word. Each photo is now saved at three widths, uploads that fail are tried again, and the size limit is 20 MB. A blurred preview was started, but it is not finished, and no commit was found for it.",
+ "intent": [
+  {
+   "text": "Make adding a photo feel quick, even on a slow phone.",
+   "turns": [
+    "turn-01",
+    "turn-02",
+    "turn-12"
+   ]
+  },
+  {
+   "text": "Never lose a photo when an upload fails.",
+   "turns": [
+    "turn-06",
+    "turn-09"
+   ]
+  },
+  {
+   "text": "Tell people in the guide what the limits are and what happens to broken photos.",
+   "turns": [
+    "turn-10",
+    "turn-11"
+   ]
+  }
+ ],
+ "highlights": [
+  {
+   "id": "h-three-widths",
+   "aliases": [
+    "h-old-widths"
+   ],
+   "title": "One photo became three sizes",
+   "reason": "The delay came from resizing every photo once, at the wrong size. Saving three widths lets the page load the smallest one that fits.",
+   "turns": [
+    "turn-01",
+    "turn-02",
+    "turn-03"
+   ],
+   "signals": [
+    {
+     "kind": "corrected",
+     "turn": "turn-03"
+    },
+    {
+     "kind": "tests_fixed",
+     "turn": "turn-03"
+    }
+   ],
+   "main": {
+    "turn": "turn-02",
+    "path": "src/resize.js"
+   },
+   "pinned": false,
+   "gone": 0,
+   "edited": []
+  },
+  {
+   "id": "h-retry",
+   "aliases": [],
+   "title": "Dropped the memory cache and retried uploads instead",
+   "reason": "Keeping photos in memory would have run out on big ones, so the user stopped it. Three tries with a short wait solved the same problem safely.",
+   "turns": [
+    "turn-05",
+    "turn-06",
+    "turn-09"
+   ],
+   "signals": [
+    {
+     "kind": "stopped",
+     "turn": "turn-05"
+    },
+    {
+     "kind": "corrected",
+     "turn": "turn-06"
+    }
+   ],
+   "main": {
+    "turn": "turn-06",
+    "path": "src/queue.js"
+   },
+   "pinned": true,
+   "gone": 0,
+   "edited": [
+    "title"
+   ]
+  },
+  {
+   "id": "h-samples",
+   "aliases": [],
+   "title": "Tests now use real photos",
+   "reason": "A tiny, a huge and a broken photo stand in for what people really upload.",
+   "turns": [
+    "turn-07",
+    "turn-08"
+   ],
+   "signals": [
+    {
+     "kind": "ended_early",
+     "turn": "turn-07"
+    },
+    {
+     "kind": "large_change",
+     "turn": "turn-08"
+    }
+   ],
+   "main": {
+    "turn": "turn-08",
+    "path": "test/photos/huge.json"
+   },
+   "pinned": false,
+   "gone": 0,
+   "edited": []
+  },
+  {
+   "id": "h-preview",
+   "aliases": [],
+   "title": "A blurred preview was tried",
+   "reason": "It makes waiting feel shorter, but nobody has measured it on a real phone yet.",
+   "turns": [
+    "turn-12",
+    "turn-13"
+   ],
+   "signals": [
+    {
+     "kind": "tests_failing",
+     "turn": "turn-13"
+    }
+   ],
+   "main": {
+    "turn": null,
+    "path": "src/blur.js"
+   },
+   "pinned": false,
+   "gone": 1,
+   "edited": []
+  }
+ ],
  "commits": [
   {
    "hash": "7c3c74347c3c74347c3c74347c3c74347c3c7434",
@@ -468,7 +612,8 @@
    ],
    "commits": [],
    "label": "reworked",
-   "under": "e4c620026c4ea88ae4c620026c4ea88ae4c62002"
+   "under": "e4c620026c4ea88ae4c620026c4ea88ae4c62002",
+   "ended_by": "user"
   },
   {
    "id": "turn-06",
@@ -789,7 +934,13 @@
    "subagents": [],
    "model": "claude-sonnet",
    "tokens": 112900,
-   "tests": [],
+   "tests": [
+    {
+     "command": "npm test -- preview",
+     "passed": 3,
+     "failed": 1
+    }
+   ],
    "shared": false,
    "session": "session-b",
    "source": "live",

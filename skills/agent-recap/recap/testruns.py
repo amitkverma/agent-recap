@@ -43,6 +43,26 @@ def _without_heredocs(command):
     return "\n".join(kept)
 
 
+_REDIRECT = re.compile(r"\s*(?:&|\d*)>{1,2}\s*(?:&\s*\d|[^\s;|&()]+)")
+
+
+def same_command(command):
+    """`command` without a leading `cd`, redirects and what its output is piped to, so
+    that two runs of one command are equal however they were shown."""
+    parts, words = [], []       # commands and the marks between them, in turn
+    for piece in [*_PIECE.finditer(_REDIRECT.sub("", command)), None]:
+        if piece and piece.lastgroup == "word":
+            words.append(piece.group())
+        elif piece is None or piece.lastgroup == "end":
+            mark = piece.group().strip("()\n") or ";" if piece else ""
+            if words and not (words[0] == "cd" and not parts):
+                parts += [" ".join(words), mark]
+            if mark == "|" and _runs_tests(" ".join(parts[:-1])):
+                break
+            words = []
+    return " ".join(parts[:-1])
+
+
 def _runs_tests(command):
     """Whether any part of a shell command starts a test runner, as opposed to
     mentioning one in an argument."""

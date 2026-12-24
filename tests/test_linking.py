@@ -648,7 +648,7 @@ class LinkingTest(RecapTest):
                                     "checkout": self.repo, "files": []})
         data = self.page()
         self.assertEqual(set(data), {"version", "generated_at", "repo", "branch", "summary", "intent",
-                                     "highlights", "commits", "turns", "outside"})
+                                     "highlights", "writing", "commits", "turns", "outside"})
         self.assertEqual(data["branch"]["base"], "main")
         self.assertEqual(data["branch"]["owner"], "Asha")
         self.assertTrue(data["branch"]["recovered"])

@@ -1,4 +1,5 @@
 import {formatDay} from './format.js';
+import {buildWriting} from './highlights.js';
 
 export const DATA_VERSION = 2;
 
@@ -68,6 +69,11 @@ export function buildArchive(data) {
     turn.under = commitByHash.get(turn.under) || null;
   }
 
+  const written = buildWriting(data, turnById);
+  for (const highlight of written.highlights) {
+    for (const turn of highlight.turns) turn.highlight = highlight;
+  }
+
   // `to` is when the next prompt's hook noticed the change, just after that prompt
   // began. `from` is when the previous one ended, so it gives the right gap.
   const outside = (data.outside || []).map((change, index) => ({
@@ -89,6 +95,7 @@ export function buildArchive(data) {
     commits,
     turns,
     outside,
+    ...written,
     turnById,
     commitByHash,
     // Commits keep git's order, whatever their dates say; outside changes slot in between.
@@ -117,7 +124,7 @@ const LABELS = {
   // The file list already says that no changes were recorded.
   discussion: ['Discussion', ''],
   reworked: ['Reworked', 'Its lines were replaced by later changes.'],
-  not_committed: ['Not committed', 'Not in any commit on this branch.'],
+  not_committed: ['No commit found', 'No commit on this branch matches its changes.'],
 };
 
 export const labelName = (label) => LABELS[label]?.[0] || '';
@@ -149,6 +156,12 @@ export function missingDiffReason(file, commit) {
   return 'No changed lines were recorded for this file.';
 }
 
+/** How an interrupted Turn ended, or '' for any other. Only `ended_by` proves the user stopped it. */
+export function endText(turn) {
+  if (turn.state !== 'interrupted') return '';
+  return turn.ended_by === 'user' ? 'Stopped by the user' : 'Ended before finishing';
+}
+
 const EDIT_TOOLS = ['Edit', 'MultiEdit', 'Write', 'NotebookEdit'];
 
 /** Why a Turn lists no files, or '' when it does. */
@@ -159,7 +172,7 @@ export function noFilesReason(turn) {
     ? ' It used an edit tool, but changes to files git ignores are left out.'
     : '';
   if (turn.state === 'interrupted') {
-    return `This prompt was stopped before it finished, and no file changes were recorded.${ignored}`;
+    return `${endText(turn)}, and no file changes were recorded.${ignored}`;
   }
   if (turn.state === 'open') return 'This prompt had not finished when the page was built.';
   if (turn.source === 'recovered') {
@@ -170,7 +183,7 @@ export function noFilesReason(turn) {
 
 export function noReplyReason(turn) {
   if (turn.reply) return '';
-  if (turn.state === 'interrupted') return 'Stopped before the agent replied.';
+  if (turn.state === 'interrupted') return `${endText(turn)}, so there is no reply.`;
   if (turn.state === 'open') return 'No reply yet. This prompt had not finished when the page was built.';
   return 'No reply was recorded.';
 }

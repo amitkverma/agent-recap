@@ -235,6 +235,7 @@ class RecoverTest(TranscriptTest):
         log.says("Starting", stop="tool_use").save()
         self.recover()
         self.assertEqual([(t["state"], t["reply"]) for t in self.turns()], [("interrupted", None)] * 3)
+        self.assertEqual([t.get("ended_by") for t in self.turns()], ["user", None, None])
         self.assertIn("a", self.files("p1"))
         os.utime(log.path)
         self.recover()
@@ -485,6 +486,19 @@ class LiveTest(TranscriptTest):
         for turns in (sessions[0]["turns"], self.turns()):
             self.assertEqual([(t["prompt"], t["model"], t["tokens"]) for t in turns],
                              [("as recorded", "model-a", 20), ("as recorded", None, None)])
+
+    def test_who_stopped_a_turn_is_filled_in(self):
+        from transcripts import fill_gaps
+        log = Transcript(self).prompt("Stop me", "i1").says("Partly", stop="tool_use")
+        log.user("[Request interrupted by user]").prompt("Unanswered", "i2").save()
+        self.log = log
+        self.live("i1", "i2")
+        session = self.store.sessions()[0]
+        for turn in session["turns"]:
+            turn["state"] = "interrupted"
+        self.store.save_session(session)
+        fill_gaps(self.store, self.store.sessions())
+        self.assertEqual([t.get("ended_by") for t in self.turns()], ["user", None])
 
     def test_gaps_leave_known_values_and_missing_files_alone(self):
         from transcripts import fill_gaps

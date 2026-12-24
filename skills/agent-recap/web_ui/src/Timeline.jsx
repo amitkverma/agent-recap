@@ -4,18 +4,21 @@ import {HStack} from '@astryxdesign/core/HStack';
 import {Icon} from '@astryxdesign/core/Icon';
 import {IconButton} from '@astryxdesign/core/IconButton';
 import {Text} from '@astryxdesign/core/Text';
-import {totals, whereItWent} from './lib/archive.js';
+import {endText, totals, whereItWent} from './lib/archive.js';
 import {count, formatDay, formatMoment} from './lib/format.js';
-import {eventHref, promptHref} from './lib/route.js';
+import {turnsText} from './lib/highlights.js';
+import {eventHref, highlightHref, promptHref} from './lib/route.js';
 import {oneLine} from './lib/text.js';
 import {buildSlots, pointKind} from './lib/timeline.js';
 import {Changes} from './parts.jsx';
 
 const NAMES = {
+  highlight: 'Highlight',
   changed: 'Changed files',
   quiet: 'No file changes recorded',
   incomplete: 'Changes not fully recorded',
-  interrupted: 'Interrupted',
+  // One mark for both ways a prompt can end early. The preview says which it was.
+  interrupted: 'Ended before finishing',
   commits: 'Commit',
   outside: 'Changed between prompts, outside the session',
 };
@@ -26,10 +29,57 @@ const LEGEND = {...NAMES, incomplete: 'Not fully recorded', outside: 'Between pr
 const describe = (turn) => [
   `Prompt ${turn.number}`,
   formatMoment(turn.started_at),
-  turn.state === 'interrupted' && 'Interrupted',
+  endText(turn),
   turn.incomplete && NAMES.incomplete,
   oneLine(turn.prompt).slice(0, 200),
 ].filter(Boolean).join(' · ');
+
+const describeHighlight = (highlight) => [
+  `Highlight ${highlight.number}`,
+  highlight.title,
+  turnsText(highlight.turns),
+  ...highlight.signals.map((signal) => signal.text),
+].join(' · ');
+
+/**
+ * A highlight's bar over the prompts it covers, one piece per run of neighbours, with a
+ * dashed line joining the pieces. Only the first piece takes the keyboard.
+ */
+function Span({highlight, isOpen, holdsPrompt, isTabStop, onHover}) {
+  const {runs, number, title, index} = highlight;
+  const text = describeHighlight(highlight);
+  const state = `span${isOpen ? ' open' : ''}${holdsPrompt ? ' holds' : ''}`;
+  return (
+    <li className="pieces">
+      {runs.length > 1 ? (
+        <span className="join" style={{gridColumn: `${runs[0].from + 1} / ${runs.at(-1).to + 2}`}} />
+      ) : null}
+      {runs.map((run, piece) => (
+        <a
+          key={run.from}
+          id={piece ? undefined : `span-${index}`}
+          className={state}
+          style={{gridColumn: `${run.from + 1} / ${run.to + 2}`}}
+          href={highlightHref(highlight.id)}
+          data-highlight={index}
+          aria-label={piece ? undefined : text}
+          aria-hidden={piece ? true : undefined}
+          aria-current={isOpen && !piece ? 'page' : undefined}
+          tabIndex={isTabStop && !piece ? 0 : -1}
+          onMouseEnter={() => onHover(text)}
+          onMouseLeave={() => onHover('')}
+          onFocus={() => onHover(text)}
+          onBlur={() => onHover('')}
+        >
+          <span className="span-label">
+            <span className="span-number">{number}</span>
+            <span className="span-title">{title}</span>
+          </span>
+        </a>
+      ))}
+    </li>
+  );
+}
 
 /** The commits, or the outside changes, between two prompts. One mark however many there are. */
 function Mark({kind, events, onHover, onReveal}) {
@@ -63,7 +113,7 @@ function Card({turn}) {
       <Text type="supporting">{turn.number} · {formatMoment(turn.started_at)}</Text>
       <span className="card-text">{oneLine(turn.prompt).slice(0, 300) || 'Empty prompt'}</span>
       <Text type="supporting">
-        {[turn.state === 'interrupted' && 'Interrupted', turn.state === 'open' && 'In progress', turn.incomplete && files.length > 0 && 'Not fully recorded', whereItWent(turn)].filter(Boolean).join(' · ')}
+        {[endText(turn), turn.state === 'open' && 'In progress', turn.incomplete && files.length > 0 && 'Not fully recorded', whereItWent(turn)].filter(Boolean).join(' · ')}
       </Text>
       {files.length ? (
         <span className="card-files">
@@ -76,14 +126,28 @@ function Card({turn}) {
   );
 }
 
-export function Timeline({archive, selected, isOpenPage, cards, onCards, onSelect, onReveal}) {
+/**
+ * `highlight` is the one whose page is open. `lastHighlight` is the one Tab reaches, and
+ * `inView` the ID of the point or bar to keep in sight.
+ */
+export function Timeline({archive, selected, highlight, lastHighlight, inView, isOpenPage, cards, onCards, onSelect, onSelectHighlight, onReveal}) {
   const slots = useMemo(() => buildSlots(archive), [archive]);
   const [hovered, setHovered] = useState('');
+  const [isKeyShown, setKeyShown] = useState(false);
   const scroller = useRef(null);
   const turn = archive.turns[selected];
+  const {highlights} = archive;
+  // The two buttons step through whatever kind of page is open.
+  const step = highlight
+    ? {noun: 'highlight', index: highlight.index, length: highlights.length, go: onSelectHighlight}
+    : {noun: 'prompt', index: selected, length: archive.turns.length, go: onSelect};
+  const current = highlight
+    ? `Highlight ${highlight.number} of ${highlights.length} · ${highlight.title}`
+    : cards ? `Prompt ${turn.number} of ${archive.turns.length}` : describe(turn);
 
   const kinds = useMemo(() => {
     const present = new Set(archive.turns.map(pointKind));
+    if (highlights.length) present.add('highlight');
     if (archive.commits.length) present.add('commits');
     if (archive.outside.length) present.add('outside');
     return Object.keys(NAMES).filter((kind) => present.has(kind));
@@ -92,20 +156,23 @@ export function Timeline({archive, selected, isOpenPage, cards, onCards, onSelec
   useLayoutEffect(() => {
     const box = scroller.current;
     const showSelected = () => {
-      const point = document.getElementById(`point-${selected}`);
+      const point = document.getElementById(inView);
       if (!point) return;
       const at = point.getBoundingClientRect();
       const frame = box.getBoundingClientRect();
       const margin = Math.min(64, frame.width / 4);
       if (at.left < frame.left + margin || at.right > frame.right - margin) {
-        box.scrollLeft += at.left + at.width / 2 - frame.left - frame.width / 2;
+        // A bar wider than the screen shows its start.
+        box.scrollLeft += at.width > frame.width - margin * 2
+          ? at.left - frame.left - margin
+          : at.left + at.width / 2 - frame.left - frame.width / 2;
       }
     };
     showSelected();
     const onResize = new ResizeObserver(showSelected);
     onResize.observe(box);
     return () => onResize.disconnect();
-  }, [selected, cards]);
+  }, [inView, cards]);
 
   useEffect(() => {
     const box = scroller.current;
@@ -125,44 +192,74 @@ export function Timeline({archive, selected, isOpenPage, cards, onCards, onSelec
   return (
     <nav className={`timeline ${cards ? 'cards' : 'points'}`} aria-label="Timeline of prompts">
       <HStack gap={2} align="center" className="controls">
-        <IconButton size="sm" label="Select previous prompt" icon={<Icon icon="chevronLeft" />} isDisabled={selected <= 0} onClick={() => onSelect(selected - 1)} />
-        <IconButton size="sm" label="Select next prompt" icon={<Icon icon="chevronRight" />} isDisabled={selected >= archive.turns.length - 1} onClick={() => onSelect(selected + 1)} />
-        <span className="preview">{hovered || (cards ? `Prompt ${turn.number} of ${archive.turns.length}` : describe(turn))}</span>
-        <Button size="sm" label={cards ? 'Hide prompts' : 'Show prompts'} aria-expanded={cards} onClick={() => onCards(!cards)} />
+        <IconButton size="sm" label={`Select previous ${step.noun}`} icon={<Icon icon="chevronLeft" />} isDisabled={step.index <= 0} onClick={() => step.go(step.index - 1)} />
+        <IconButton size="sm" label={`Select next ${step.noun}`} icon={<Icon icon="chevronRight" />} isDisabled={step.index >= step.length - 1} onClick={() => step.go(step.index + 1)} />
+        <span className="preview">{hovered || current}</span>
+        <HStack gap={2} className="toggles">
+          {cards ? null : (
+            <HStack className="narrow-only">
+              <Button size="sm" label="Key" aria-expanded={isKeyShown} onClick={() => setKeyShown(!isKeyShown)} />
+            </HStack>
+          )}
+          <Button size="sm" label={cards ? 'Hide prompts' : 'Show prompts'} aria-expanded={cards} onClick={() => onCards(!cards)} />
+        </HStack>
       </HStack>
       <section className="scroller" ref={scroller}>
-        <ol className="track">
-          {slots.map((slot, index) => (
-            <li key={slot.turn?.id ?? 'end'} className={slot.turn ? 'slot' : 'slot end'}>
-              {slot.commits.length || slot.outside.length ? (
-                <span className="marks">
-                  <Mark kind="commits" events={slot.commits} onHover={setHovered} onReveal={onReveal} />
-                  <Mark kind="outside" events={slot.outside} onHover={setHovered} onReveal={onReveal} />
-                </span>
-              ) : null}
-              {slot.turn ? (
-                <a
-                  id={`point-${index}`}
-                  className="point"
-                  href={promptHref(slot.turn.id)}
-                  aria-label={cards ? undefined : describe(slot.turn)}
-                  aria-current={index === selected ? (isOpenPage ? 'page' : 'true') : undefined}
-                  tabIndex={index === selected ? 0 : -1}
-                  onMouseEnter={() => setHovered(describe(slot.turn))}
-                  onMouseLeave={() => setHovered('')}
-                >
-                  {cards ? <Card turn={slot.turn} /> : <span className={`shape ${pointKind(slot.turn)}`} />}
-                </a>
-              ) : null}
-              {slot.dateRow == null || cards ? null : (
-                <span className={`date row-${slot.dateRow}`}>{formatDay(slot.turn.started_at)}</span>
-              )}
-            </li>
-          ))}
-        </ol>
+        <section className="track" style={{'--turns': archive.turns.length, '--end': slots.length > archive.turns.length ? '24px' : '0px'}}>
+          {highlights.length ? (
+            <ol className="spans" aria-label="Highlights">
+              {highlights.map((item) => (
+                <Span
+                  key={item.id}
+                  highlight={item}
+                  isOpen={item === highlight}
+                  holdsPrompt={isOpenPage && turn.highlight === item}
+                  isTabStop={item.index === lastHighlight}
+                  onHover={setHovered}
+                />
+              ))}
+            </ol>
+          ) : null}
+          <ol className="slots" aria-label="Prompts">
+            {slots.map((slot, index) => (
+              <li
+                key={slot.turn?.id ?? 'end'}
+                className={`slot${slot.turn ? '' : ' end'}${slot.turn?.highlight ? ' held' : ''}`}
+                style={{gridColumn: index + 1}}
+              >
+                {slot.commits.length || slot.outside.length ? (
+                  <span className="marks">
+                    <Mark kind="commits" events={slot.commits} onHover={setHovered} onReveal={onReveal} />
+                    <Mark kind="outside" events={slot.outside} onHover={setHovered} onReveal={onReveal} />
+                  </span>
+                ) : null}
+                {slot.turn ? (
+                  <a
+                    id={`point-${index}`}
+                    className="point"
+                    href={promptHref(slot.turn.id)}
+                    aria-label={cards ? undefined : describe(slot.turn)}
+                    aria-current={index === selected && !highlight ? (isOpenPage ? 'page' : 'true') : undefined}
+                    tabIndex={index === selected ? 0 : -1}
+                    onMouseEnter={() => setHovered(describe(slot.turn))}
+                    onMouseLeave={() => setHovered('')}
+                    // On a highlight's page the preview is about the highlight, until a prompt has focus.
+                    onFocus={() => highlight && setHovered(describe(slot.turn))}
+                    onBlur={() => setHovered('')}
+                  >
+                    {cards ? <Card turn={slot.turn} /> : <span className={`shape ${pointKind(slot.turn)}`} />}
+                  </a>
+                ) : null}
+                {slot.dateRow == null || cards ? null : (
+                  <span className={`date row-${slot.dateRow}`}>{formatDay(slot.turn.started_at)}</span>
+                )}
+              </li>
+            ))}
+          </ol>
+        </section>
       </section>
       {cards ? null : (
-        <ul className="legend">
+        <ul className={isKeyShown ? 'legend shown' : 'legend'}>
           {kinds.map((kind) => <li key={kind}><span className={`shape ${kind}`} />{LEGEND[kind]}</li>)}
         </ul>
       )}

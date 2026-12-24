@@ -6,13 +6,26 @@ import {Text} from '@astryxdesign/core/Text';
 import {VisuallyHidden} from '@astryxdesign/core/VisuallyHidden';
 import {VStack} from '@astryxdesign/core/VStack';
 import {BranchPage} from './BranchPage.jsx';
+import {HighlightPage} from './HighlightPage.jsx';
 import {PromptPage} from './PromptPage.jsx';
 import {Timeline} from './Timeline.jsx';
 import {buildArchive, dataProblem} from './lib/archive.js';
-import {BRANCH_HREF, parseRoute, promptHref} from './lib/route.js';
+import {BRANCH_HREF, highlightHref, parseRoute, promptHref} from './lib/route.js';
 import {stepSelection} from './lib/timeline.js';
 
 const DATA = './data.json';
+
+const NOT_FOUND = {
+  prompt: {
+    title: 'This prompt is not in the recap',
+    detail: 'It may belong to another branch, be older than the period shown, or have been deleted.',
+  },
+  highlight: {
+    title: 'This highlight is not in the recap',
+    detail: 'It may belong to another branch, have been rewritten, or have no prompts left on this page.',
+  },
+  unknown: {title: 'There is no page at this link', detail: 'The link may be incomplete.'},
+};
 
 function Notice({title, detail, children}) {
   return (
@@ -25,7 +38,7 @@ function Notice({title, detail, children}) {
 }
 
 function ArchiveScreen({archive}) {
-  const {turns} = archive;
+  const {turns, highlights} = archive;
   const [hash, setHash] = useState(window.location.hash);
   const [lastSelected, setLastSelected] = useState(Math.max(0, turns.length - 1));
   const [open, setOpen] = useState(() => new Set());
@@ -33,6 +46,11 @@ function ArchiveScreen({archive}) {
   const route = useMemo(() => parseRoute(hash), [hash]);
   const turn = route.page === 'prompt' ? archive.turnById.get(route.id) : undefined;
   const selected = turn ? turn.index : lastSelected;
+  const highlight = route.page === 'highlight' ? archive.highlightById.get(route.id) : undefined;
+  const [lastHighlight, setLastHighlight] = useState(0);
+  // What the timeline keeps in sight: the last point or bar chosen.
+  const [inView, setInView] = useState(`point-${selected}`);
+  const wasOnHighlight = useRef(false);
   // Where focus goes once the next page is drawn. Null means the usual place.
   const focusNext = useRef(null);
   const branchScroll = useRef(0);
@@ -62,15 +80,26 @@ function ArchiveScreen({archive}) {
   }, []);
 
   useLayoutEffect(() => {
-    if (turn) setLastSelected(turn.index);
+    if (turn) {
+      setLastSelected(turn.index);
+      setInView(`point-${turn.index}`);
+      if (turn.highlight) setLastHighlight(turn.highlight.index);
+    }
+    if (highlight) {
+      setLastSelected(highlight.turns[0].index);
+      setLastHighlight(highlight.index);
+      setInView(`span-${highlight.index}`);
+    }
     if (route.target) toggle(route.target, true);
-  }, [route, turn, toggle]);
+  }, [route, turn, highlight, toggle]);
 
   useEffect(() => {
     const isFirst = isFirstDraw.current;
     isFirstDraw.current = false;
     const wanted = focusNext.current;
     focusNext.current = null;
+    const cameFromHighlight = wasOnHighlight.current;
+    wasOnHighlight.current = Boolean(highlight);
     if (route.target) {
       goToRow(route.target);
       return;
@@ -78,22 +107,34 @@ function ArchiveScreen({archive}) {
     if (isFirst) return;
     window.scrollTo(0, route.page === 'branch' ? branchScroll.current : 0);
     if (wanted === 'keep' && document.activeElement !== document.body) return;
-    const toPoint = wanted === 'point' || (!wanted && route.page === 'branch');
-    const place = (toPoint && document.getElementById(`point-${selected}`)) || document.getElementById('page-title');
+    const back = cameFromHighlight ? `span-${lastHighlight}` : `point-${selected}`;
+    const place = document.getElementById(wanted || (route.page === 'branch' ? back : 'page-title')) || document.getElementById('page-title');
     place?.focus({preventScroll: true});
-    // Only a change of page moves focus. `selected` is read, not watched.
+    // Only a change of page moves focus. `selected` and `lastHighlight` are read, not watched.
   }, [route]);
 
   const select = useCallback((index, moveFocus = false) => {
     if (turn) {
-      focusNext.current = moveFocus ? 'point' : 'keep';
+      focusNext.current = moveFocus ? `point-${index}` : 'keep';
       if (index !== turn.index) window.location.replace(promptHref(turns[index].id));
       else focusNext.current = null;
     } else {
       setLastSelected(index);
+      setInView(`point-${index}`);
     }
     if (moveFocus) document.getElementById(`point-${index}`)?.focus({preventScroll: true});
   }, [turn, turns]);
+
+  /** Opens another highlight from a highlight's page. Elsewhere it only moves along the bars. */
+  const selectHighlight = useCallback((index, moveFocus = false) => {
+    if (highlight && index !== highlight.index) {
+      focusNext.current = moveFocus ? `span-${index}` : 'keep';
+      window.location.replace(highlightHref(highlights[index].id));
+    }
+    setLastHighlight(index);
+    setInView(`span-${index}`);
+    if (moveFocus) document.getElementById(`span-${index}`)?.focus({preventScroll: true});
+  }, [highlight, highlights]);
 
   useEffect(() => {
     const onKeyDown = (event) => {
@@ -107,32 +148,45 @@ function ArchiveScreen({archive}) {
       if (event.target.closest?.('[data-scrolls]')) return;
       const inTimeline = event.target.closest?.('.timeline');
       if (!inTimeline && !event.key.startsWith('Arrow')) return;
-      const next = stepSelection(event.key, selected, turns.length);
+      // On a highlight's page the arrows move between highlights, unless a prompt's point has focus.
+      const onHighlights = event.target.closest?.('[data-highlight]')
+        || (highlight && !event.target.closest?.('.point'));
+      const next = onHighlights
+        ? stepSelection(event.key, lastHighlight, highlights.length)
+        : stepSelection(event.key, selected, turns.length);
       if (next == null) return;
       event.preventDefault();
-      select(next, true);
+      if (onHighlights) selectHighlight(next, true);
+      else select(next, true);
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [cards, route, selected, select, turns.length]);
+  }, [cards, route, selected, select, turns.length, highlight, highlights.length, lastHighlight, selectHighlight]);
 
   useEffect(() => {
-    document.title = turn ? `Prompt ${turn.number} · ${archive.branch.name}` : `${archive.branch.name} · Agent Recap`;
-  }, [turn, archive]);
+    const name = turn ? `Prompt ${turn.number}` : highlight?.title;
+    document.title = name ? `${name} · ${archive.branch.name}` : `${archive.branch.name} · Agent Recap`;
+  }, [turn, highlight, archive]);
 
   let page;
   if (turn) {
     page = <PromptPage archive={archive} turn={turn} onStep={() => { focusNext.current = 'keep'; }} />;
+  } else if (highlight) {
+    page = (
+      <HighlightPage
+        archive={archive}
+        highlight={highlight}
+        isOldLink={highlight.id !== route.id}
+        onStep={() => { focusNext.current = 'keep'; }}
+      />
+    );
   } else if (route.page === 'branch') {
     const missing = route.target && !archive.story.some((event) => event.key === route.target);
     page = <BranchPage archive={archive} open={open} onToggle={toggle} onReveal={reveal} missingTarget={missing} />;
   } else {
     page = (
       <Notice
-        title={route.page === 'prompt' ? 'This prompt is not in the recap' : 'There is no page at this link'}
-        detail={route.page === 'prompt'
-          ? 'It may belong to another branch, be older than the period shown, or have been deleted.'
-          : 'The link may be incomplete.'}
+        {...(NOT_FOUND[route.page] || NOT_FOUND.unknown)}
       >
         <Link isStandalone href={BRANCH_HREF}>Go to {archive.branch.name}</Link>
       </Notice>
@@ -143,15 +197,21 @@ function ArchiveScreen({archive}) {
     <AppShell height="auto" variant="section" contentPadding={0}>
       <section className="app">
         <section className="page" data-page={route.page}>{page}</section>
-        <VisuallyHidden as="div" role="status">{turn ? `Prompt ${turn.number} of ${turns.length}` : ''}</VisuallyHidden>
+        <VisuallyHidden as="div" role="status">
+          {turn ? `Prompt ${turn.number} of ${turns.length}` : highlight ? `Highlight ${highlight.number} of ${highlights.length}: ${highlight.title}` : ''}
+        </VisuallyHidden>
         {turns.length ? (
           <Timeline
             archive={archive}
             selected={selected}
+            highlight={highlight}
+            lastHighlight={lastHighlight}
+            inView={inView}
             isOpenPage={Boolean(turn)}
             cards={cards}
             onCards={setCards}
             onSelect={select}
+            onSelectHighlight={selectHighlight}
             onReveal={reveal}
           />
         ) : null}

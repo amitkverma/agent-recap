@@ -33,6 +33,10 @@ export function formatRange(start, end) {
   return from.slice(-4) === to.slice(-4) ? `${formatDay(start)} – ${to}` : `${from} – ${to}`;
 }
 
+/** The days something ran over, without the year: "Nov 3" or "Nov 3 – Nov 5". */
+export const formatDays = (start, end) =>
+  [...new Set([formatDay(start), formatDay(end)])].filter(Boolean).join(' – ');
+
 export const formatNumber = (value) => (value || 0).toLocaleString('en-US');
 
 export const count = (number, noun) => `${formatNumber(number)} ${noun}${number === 1 ? '' : 's'}`;

@@ -1,4 +1,5 @@
 node_modules/
 dist/
+# A real recap to develop against. It must never be committed.
+public/
 data.json
-public/data.json

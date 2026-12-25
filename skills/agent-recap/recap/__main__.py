@@ -5,8 +5,13 @@
   off                    stop recording this repo
   recover                copy past sessions of this repo from transcripts
   build [--branch NAME]  write the page data and print its path
-  open [--branch NAME]   build, then serve the page on this machine only
+  build --overview       the same for the repo page
+  open [--branch NAME | --overview]
+                         serve the page on this machine only. It opens the branch, or
+                         the whole repo with --overview or from the main branch
   delete --branch NAME | --all
+
+NAME can also be NAME~HASH, one merge of a branch whose name has gone or was used again.
 
 The text about a branch. Each takes --branch NAME; the default is the current one.
 
@@ -64,6 +69,15 @@ def write(store, options):
     return writing.change(store, branch, *asked)
 
 
+def delete_branch(store, options):
+    import pagedata
+    if not pagedata.MERGED_ID.fullmatch(options.branch):
+        return store.delete_branch(options.branch)
+    history, name, use = pagedata.find_merge(store, options.repo, options.branch)
+    after, until = history.window(name, use)
+    return store.delete_branch(name, lambda at: after < pagedata.seconds(at) <= until, options.branch)
+
+
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
     if argv[:1] == ["record"]:      # first, before anything else can fail
@@ -79,7 +93,9 @@ def main(argv=None):
     commands.add_parser("recover")
     for name in ("build", "open"):
         command = commands.add_parser(name)
-        command.add_argument("--branch")
+        page = command.add_mutually_exclusive_group()
+        page.add_argument("--branch")
+        page.add_argument("--overview", action="store_true")
         if name == "open":
             command.add_argument("--port", type=int, default=0)
             command.add_argument("--no-browser", action="store_true")
@@ -128,17 +144,26 @@ def main(argv=None):
             store.delete_all()
             print("Deleted every recording of %s. Recording is now off." % store.name)
         else:
-            print("Deleted %d prompts recorded on %s." % (store.delete_branch(options.branch), options.branch))
+            print("Deleted %d prompts recorded on %s." % (delete_branch(store, options), options.branch))
         return 0
     if options.command in texts:
         return write(store, options)
     import pagedata
-    path = pagedata.build(store, options.repo, options.branch)
     if options.command == "build":
-        print(path)
+        import timeline
+        print(timeline.write(store, options.repo) if options.overview
+              else pagedata.build(store, options.repo, options.branch))
         return 0
+    import urllib.parse
+    import gitread
     import serve
-    return serve.serve(path, options.port, not options.no_browser)
+    branch, link = options.branch, "#/"
+    if not branch and not options.overview:
+        current = gitread.current_branch(options.repo)
+        branch = None if current is None or pagedata.on_main(options.repo, current) else current
+    if branch:
+        link += "branch/" + urllib.parse.quote(pagedata.check(store, options.repo, branch), safe="")
+    return serve.serve(store, options.repo, options.port, not options.no_browser, link)
 
 
 if __name__ == "__main__":

@@ -1,5 +1,4 @@
 import {useState} from 'react';
-import {Breadcrumbs, BreadcrumbItem} from '@astryxdesign/core/Breadcrumbs';
 import {Button} from '@astryxdesign/core/Button';
 import {Heading} from '@astryxdesign/core/Heading';
 import {HStack} from '@astryxdesign/core/HStack';
@@ -9,8 +8,7 @@ import {Token} from '@astryxdesign/core/Token';
 import {VStack} from '@astryxdesign/core/VStack';
 import {labelMeaning, noFilesReason, noReplyReason} from './lib/archive.js';
 import {count, formatDuration, formatMoment, formatTokens} from './lib/format.js';
-import {BRANCH_HREF, eventHref, highlightHref, promptHref} from './lib/route.js';
-import {FileList, Fold, Message, Panel, TurnTokens} from './parts.jsx';
+import {FileList, Fold, Message, Panel, Path, TurnTokens} from './parts.jsx';
 
 function OutsideChanges({changes, when}) {
   const [isOpen, setOpen] = useState(false);
@@ -46,13 +44,10 @@ export function PromptPage({archive, turn, onStep}) {
     <VStack gap={6}>
       <VStack gap={3}>
         <HStack gap={3} align="center" justify="between" wrap="wrap">
-          <Breadcrumbs label="Path">
-            <BreadcrumbItem href={BRANCH_HREF}>{branch.name}</BreadcrumbItem>
-            <BreadcrumbItem isCurrent>{`Prompt ${turn.number}`}</BreadcrumbItem>
-          </Breadcrumbs>
+          <Path repo={archive.repo} branch={{name: branch.name, href: archive.href}}>{`Prompt ${turn.number}`}</Path>
           <HStack gap={2}>
-            {previous ? <Button size="sm" label="Previous prompt" href={promptHref(previous.id)} onClick={onStep}>Previous</Button> : null}
-            {next ? <Button size="sm" label="Next prompt" href={promptHref(next.id)} onClick={onStep}>Next</Button> : null}
+            {previous ? <Button size="sm" label="Previous prompt" href={previous.href} onClick={onStep}>Previous</Button> : null}
+            {next ? <Button size="sm" label="Next prompt" href={next.href} onClick={onStep}>Next</Button> : null}
           </HStack>
         </HStack>
         <HStack gap={3} align="center" wrap="wrap">
@@ -63,7 +58,7 @@ export function PromptPage({archive, turn, onStep}) {
         <Text color="secondary" display="block">{facts.join(' · ')}</Text>
         {turn.highlight ? (
           <Text display="block" className="written">
-            Part of highlight {turn.highlight.number}: <Link type="inherit" hasUnderline href={highlightHref(turn.highlight.id)}>{turn.highlight.title}</Link>
+            Part of highlight {turn.highlight.number}: <Link type="inherit" hasUnderline href={turn.highlight.href}>{turn.highlight.title}</Link>
           </Text>
         ) : null}
         {labelMeaning(turn.label) ? <Text display="block">{labelMeaning(turn.label)}</Text> : null}
@@ -96,7 +91,7 @@ export function PromptPage({archive, turn, onStep}) {
               <ul className="overview">
                 {turn.commits.map((commit) => (
                   <li key={commit.hash}>
-                    <Link isStandalone color="primary" href={eventHref(`commit/${commit.hash}`)}>{commit.title || commit.short}</Link>
+                    <Link isStandalone color="primary" href={commit.href}>{commit.title || commit.short}</Link>
                     {' '}<Text type="code" color="secondary">{commit.short}</Text>
                   </li>
                 ))}

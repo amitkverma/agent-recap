@@ -1,13 +1,19 @@
-"""Serves the built page and one repo's data, to this machine only."""
+"""Serves the built page and one repo's data, to this machine only. The data is built
+when it is asked for, so a reload shows what is new."""
 
 import hashlib
 import http.server
+import json
 import os
+import re
 import socketserver
 import sys
 import threading
 import urllib.parse
 import webbrowser
+
+import pagedata
+import timeline
 
 # Beside this package in the skill's folder. The hook's installed copy has no
 # page: it only ever records, and `open` is run from the skill.
@@ -31,6 +37,32 @@ HEADERS = {
 }
 
 
+class Builds:
+    """Builds one thing at a time. Requests for the same thing that are still waiting
+    share one build, so reloads that were given up don't queue. One that has started is
+    not shared: it may have missed what the newer request is asking about."""
+
+    def __init__(self):
+        self.running, self.lock, self.waiting = threading.Lock(), threading.Lock(), {}
+
+    def get(self, key, make):
+        with self.lock:
+            asked = self.waiting.get(key)
+            first = asked is None
+            if first:
+                asked = self.waiting[key] = {"done": threading.Event()}
+        if first:
+            with self.running:
+                with self.lock:
+                    del self.waiting[key]
+                try:
+                    asked["answer"] = make()
+                finally:
+                    asked["done"].set()
+        asked["done"].wait()
+        return asked["answer"]
+
+
 class Server(http.server.ThreadingHTTPServer):
     def server_bind(self):
         # HTTPServer looks up the machine's name here, which can hang for seconds.
@@ -44,7 +76,7 @@ class Server(http.server.ThreadingHTTPServer):
 
 class Handler(http.server.BaseHTTPRequestHandler):
     timeout = 30
-    data_path = None
+    store = cwd = builds = None
 
     def do_GET(self):
         # Another site can point its own name at 127.0.0.1 and read us through the
@@ -52,8 +84,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
         hosts = self.headers.get_all("Host") or []
         if len(hosts) != 1 or hosts[0].partition(":")[0].lower() not in ("localhost", "127.0.0.1"):
             return self.reply(403, "Open this page as localhost or 127.0.0.1.")
-        path = urllib.parse.unquote(self.path.partition("?")[0])
-        target = self.data_path if path == "/data.json" else page_file(path)
+        address, _, query = self.path.partition("?")
+        path = urllib.parse.unquote(address)
+        if path in ("/repo.json", "/branch.json"):
+            return self.data(path, query)
+        target = page_file(path)
         try:
             with open(target or "", "rb") as handle:
                 body = handle.read()
@@ -63,6 +98,43 @@ class Handler(http.server.BaseHTTPRequestHandler):
         return self.reply(200, body, kind)
 
     do_HEAD = do_GET
+
+    def data(self, path, query):
+        # Another site can't read the answer, but could make us build again and again.
+        if any(site not in ("same-origin", "none") for site in self.headers.get_all("Sec-Fetch-Site") or ()):
+            return self.fail(403, "Only this page can ask for its data.")
+        try:
+            asked = urllib.parse.parse_qs(query, keep_blank_values=True, max_num_fields=20)
+        except ValueError:
+            asked = {}
+        if path == "/repo.json":
+            days = asked.get("days", ["30"])
+            if len(days) != 1 or not re.fullmatch(r"[0-9]{1,4}", days[0]) or not 1 <= int(days[0]) <= 3650:
+                return self.fail(400, "The number of days must be from 1 to 3650.")
+        elif len(asked.get("id", ())) != 1 or not asked["id"][0]:
+            return self.fail(400, "Say which branch, as one id.")
+        wanted = int(days[0]) if path == "/repo.json" else asked["id"][0]
+        self.reply(*self.builds.get((path, wanted), lambda: self.build(path, wanted)), TYPES[".json"])
+
+    def build(self, path, wanted):
+        """(status, body) for one request."""
+        try:
+            if path == "/repo.json":
+                data = timeline.build(self.store, self.cwd, wanted)
+                return 200, json.dumps(data, ensure_ascii=False).encode("utf-8", "replace")
+            with open(pagedata.build(self.store, self.cwd, wanted), "rb") as handle:
+                return 200, handle.read()
+        except pagedata.NoBranch as fault:
+            return 404, error(str(fault))
+        except SystemExit as fault:         # how the builders say what went wrong
+            return 500, error(str(fault))
+        except Exception as fault:
+            if os.environ.get("AGENT_RECAP_DEBUG"):
+                print("Could not build %s: %r" % (path, fault), file=sys.stderr)
+            return 500, error("The data could not be built. Try again, or run `recap build` to see why.")
+
+    def fail(self, status, sentence):
+        self.reply(status, error(sentence), TYPES[".json"])
 
     def not_allowed(self):
         self.reply(405, "Only GET and HEAD are allowed.")
@@ -89,6 +161,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
         pass
 
 
+def error(sentence):
+    return json.dumps({"error": sentence})
+
+
 def page_file(path):
     """The file in the page's folder that `path` names, or None."""
     if not path.startswith("/") or "\0" in path:
@@ -98,11 +174,11 @@ def page_file(path):
     return target if target.startswith(root + os.sep) and os.path.isfile(target) else None
 
 
-def open_server(data_path, port, handler):
+def open_server(store, port, handler):
     if port == 0:
         # The same port each time, so a link to a page still works tomorrow. This range
         # is below the one systems hand out to other programs.
-        usual = 20000 + int(hashlib.sha256(data_path.encode()).hexdigest(), 16) % 10000
+        usual = 20000 + int(hashlib.sha256(store.root.encode()).hexdigest(), 16) % 10000
         try:
             return Server(("127.0.0.1", usual), handler)
         except OSError:
@@ -110,21 +186,23 @@ def open_server(data_path, port, handler):
     return Server(("127.0.0.1", port), handler)
 
 
-def serve(data_path, port, open_browser):
+def serve(store, cwd, port, open_browser, link="#/"):
+    """Serve the page of the repo at `cwd`, opening it at `link`."""
     if not page_file("/"):
         print("The page is missing: there is no index.html in %s.\n"
               "It comes with the skill, so reinstall the skill, or build it if this is a clone "
               "(see web_ui/README.md)." % PAGE, file=sys.stderr)
         return 1
-    handler = type("PageHandler", (Handler,), {"data_path": data_path})
+    handler = type("PageHandler", (Handler,), {
+        "store": store, "cwd": cwd, "builds": Builds()})
     try:
-        server = open_server(data_path, port, handler)
+        server = open_server(store, port, handler)
     except (OSError, OverflowError) as error:
         print("Can't use port %d: %s. Leave out --port to use any free one." % (port, error),
               file=sys.stderr)
         return 1
     with server:
-        url = "http://127.0.0.1:%d/" % server.server_port
+        url = "http://127.0.0.1:%d/%s" % (server.server_port, link)
         try:
             print("Recap at %s (Ctrl-C to stop)" % url, flush=True)
             if open_browser:

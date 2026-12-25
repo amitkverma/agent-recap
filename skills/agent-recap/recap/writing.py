@@ -62,7 +62,7 @@ def counts(turn):
 
 # where things are -----------------------------------------------------
 
-def _name(branch):
+def file_name(branch):
     """A file name no other branch gets, even on a disk that ignores case."""
     if SAFE_ID.fullmatch(branch) and branch == branch.lower():
         return branch
@@ -71,7 +71,7 @@ def _name(branch):
 
 
 def _text_path(store, branch):
-    return store.path("writing", _name(branch) + ".json")
+    return store.path("writing", file_name(branch) + ".json")
 
 
 # What the files must hold: a type, a list of one shape, a mapping under None, or named fields.
@@ -124,7 +124,7 @@ def _store_text(store, text):
 
 def _briefs(store, branch):
     """The indexes of the briefs kept for `branch`, oldest first."""
-    folder = store.path("briefs", _name(branch))
+    folder = store.path("briefs", file_name(branch))
     codes = os.listdir(folder) if os.path.isdir(folder) else []
     found = [read_json(os.path.join(folder, code, "index.json")) for code in codes]
     return sorted((index for index in found if _whole_index(index)), key=lambda index: index["made_at"])
@@ -208,6 +208,21 @@ def for_page(text, turns):
                             seconds(turn["started_at"]) > seconds(summary_at) for turn in due) if summary_at else 0},
             "summary": text["summary"], "intent": [item for item in intent if item["turns"]] or None,
             "highlights": highlights}
+
+
+def for_timeline(text, started):
+    """(summary or None, [{"id", "title", "at", "turns"}]) in short, for the repo page.
+    `started` is {Turn ID: when it began}, in the page's order, for the Turns that can
+    still be shown. "number" is the highlight's place on its branch's own page."""
+    if not text or not any(turn_id in started for turn_id in text["covers"]):
+        return None, []
+    order, found = {turn_id: at for at, turn_id in enumerate(started)}, []
+    for item in text["highlights"]:
+        own = sorted((i for i in item["turns"] if i in started), key=order.get)
+        if own:
+            found.append({"id": item["id"], "title": item["title"], "turns": own, "at": started[own[0]]})
+    found.sort(key=lambda item: order[item["turns"][0]])
+    return text["summary"], [{**item, "number": number} for number, item in enumerate(found, 1)]
 
 
 def _large(turns):
@@ -327,7 +342,7 @@ def brief(store, branch, data, again=False):
 
 def _drop_old_briefs(store, branch, text):
     _sweep(store)
-    folder = store.path("briefs", _name(branch))
+    folder = store.path("briefs", file_name(branch))
     keep = {index["code"] for index in _briefs(store, branch)
             if index["base"] == _version(text) and time.time() - index["made_at"] < BRIEF_SECONDS}
     for code in os.listdir(folder) if os.path.isdir(folder) else ():
@@ -367,7 +382,7 @@ def _write_brief(store, branch, data, due, new, text, again):
         entries += [(title, _turn_entry(turn, letters[turn["session"]], large, titles, before.get(turn["id"])))
                     for turn in some]
 
-    folder, paths, packed = store.path("briefs", _name(branch), code), [], _pack(entries)
+    folder, paths, packed = store.path("briefs", file_name(branch), code), [], _pack(entries)
     for number, body in enumerate(packed, 1):
         intro = ["# Brief for branch %s, part %d of %d" % (_short(branch, 300), number, len(packed)),
                  "", RECORDED_RULE]
@@ -666,7 +681,7 @@ def _refuse(problems):
 def draft_path(store, branch, code):
     """Where the helper writes its JSON. A file, because Claude Code can't check a
     command holding JSON, and so asks about or refuses every save made that way."""
-    return os.path.abspath(store.path("briefs", _name(branch), safe_id(code), "draft.json"))
+    return os.path.abspath(store.path("briefs", file_name(branch), safe_id(code), "draft.json"))
 
 
 def save_draft(store, branch, code):

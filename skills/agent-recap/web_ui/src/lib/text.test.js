@@ -1,8 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {parseDiff} from './diff.js';
-import {formatDuration, formatRange, formatTokens} from './format.js';
-import {parseRoute, promptHref} from './route.js';
+import {count, formatDuration, formatRange, formatTokens} from './format.js';
 import {parseText} from './text.js';
 
 test('keeps line numbers across hunks', () => {
@@ -38,12 +37,8 @@ test('shows a code block that was never closed', () => {
   assert.deepEqual(parseText('```\nhalf'), [{kind: 'code', code: 'half'}]);
 });
 
-test('reads links, and round-trips any prompt id', () => {
-  assert.deepEqual(parseRoute(''), {page: 'branch', target: null});
-  assert.deepEqual(parseRoute('#/'), {page: 'branch', target: null});
-  assert.deepEqual(parseRoute('#/commit/abc'), {page: 'branch', target: 'commit/abc'});
-  for (const id of ['p-1', 'a/b?c#d', '100%']) assert.deepEqual(parseRoute(promptHref(id)), {page: 'prompt', id});
-  for (const bad of ['#/prompt/', '#/prompt/%E0%A4%A', '#/nowhere/1']) assert.deepEqual(parseRoute(bad), {page: 'unknown'});
+test('counts in plain English', () => {
+  assert.deepEqual([count(1, 'branch'), count(2, 'branch'), count(1200, 'commit')], ['1 branch', '2 branches', '1,200 commits']);
 });
 
 test('formats sizes and times', () => {

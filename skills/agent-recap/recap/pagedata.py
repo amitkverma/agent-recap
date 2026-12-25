@@ -9,9 +9,10 @@ from datetime import datetime, timedelta, timezone
 import gitread
 import writing
 from gitread import git
+from history import History, main_line, split_line
 from linker import branches_of, link, seconds
 from snapshot import is_secret
-from store import find_repo, hide_secrets, safe_id, write_private
+from store import find_repo, hide_secrets, write_private
 
 MAIN_DAYS = 30                          # how far back the main branch's own page goes
 LARGE_LINES, LARGE_CHARS = 2000, 200_000    # one file's diff in one commit
@@ -23,20 +24,34 @@ HIDDEN_TURN_FIELDS = ("branches", "checkout", "head_before", "head_after")
 # Settings in a user's git config must not change what the parser reads.
 PLAIN_DIFF = ("-M", "-U3", "--no-color", "--no-ext-diff", "--no-textconv", "--no-relative",
               "--submodule=short", "--src-prefix=a/", "--dst-prefix=b/")
+MERGED_ID = re.compile(r"(.+)~([0-9a-f]{12})", re.S)
+LITERAL = {"GIT_LITERAL_PATHSPECS": "1"}
+NAMED = ["--no-walk=unsorted", "--stdin"]
+MOST_TRIES = 40     # git calls to find which commits can't be read
 MARK = "\x01"       # starts a commit; every line of a diff starts with something else
 
 
+class NoBranch(SystemExit):
+    """Asked for a branch that neither git nor the recordings know."""
+
+    def __init__(self, name):
+        shown = gitread.CONTROL.sub(" ", hide_secrets(name))
+        super().__init__('No branch called "%s" in this repo.' % (shown if len(shown) <= 200 else shown[:200] + "..."))
+
+
 def build(store, cwd, branch=None):
-    """Write the page data for `branch` (default: the current one). Returns its path."""
+    """Write the page data for `branch`, a branch ID (default: the current one).
+    Returns its path.
+
+    An ID is a branch's name, or NAME~HASH for one merge of a branch whose name has
+    gone or was used again. "~" can't occur in a branch name."""
     cwd = find_repo(cwd)[0]         # git reads paths from the folder it runs in
     with store.lock():              # so that no deletion is half done
         deletions = store.deletions()
     sessions = store.sessions()
     recorded = recorded_turns(sessions)
-    view = _View(cwd, branch, [turn for _, turn in recorded])
+    view = _View(cwd, branch, [turn for _, turn in recorded], store)
     patches = {turn["id"]: store.patch(turn["id"]) for turn in view.turns}
-    if (view.gone or view.landed) and not view.commits:
-        view.commits = _find_landed(cwd, view, patches)
 
     last = max((seconds(c["committed"]) for c in view.commits), default=0)
     paths = {p for c in view.commits for f in c["files"] for p in (f["path"], f["old_path"])}
@@ -62,7 +77,7 @@ def build(store, cwd, branch=None):
                for c in view.commits]
     outside = [{"from": c.get("from"), "to": c.get("to"), "files": c["files"]}
                for c in store.outside() if view.name and c.get("branch") == view.name
-               and seconds(c.get("to")) >= view.since]
+               and seconds(c.get("to")) >= view.since and view.holds(seconds(c.get("from")))]
     times = [c["at"] for c in commits] + [
         t for turn in turns for t in (turn["started_at"], turn["ended_at"]) if t]
     with store.lock():
@@ -71,7 +86,7 @@ def build(store, cwd, branch=None):
         "version": 2,
         "generated_at": _utc(datetime.now(timezone.utc)),
         "repo": {"name": store.name},
-        "branch": {"name": view.label, "base": view.base,
+        "branch": {"id": view.label, "name": view.name or view.label, "base": view.base,
                    "owner": _owner(cwd, view.commits, view.recorded),
                    "recorded": view.recorded or bool(turns),
                    "recovered": any(turn["source"] == "recovered" for turn in turns),
@@ -81,7 +96,7 @@ def build(store, cwd, branch=None):
         **writing.for_page(text, turns),
         "commits": commits, "turns": turns, "outside": outside,
     }
-    path = store.path("page", safe_id(view.label) + ".json")
+    path = store.path("page", writing.file_name(view.label) + ".json")
     shown = _fit(hide_secrets(data))
     with store.lock():
         if store.deletions() != deletions:      # what was read above may be gone
@@ -94,7 +109,39 @@ def page_name(cwd, branch=None):
     """The name `build` gives the page for `branch`, without building it."""
     cwd = find_repo(cwd)[0]
     name = branch or gitread.current_branch(cwd)
-    return _own_name(cwd, name) if name else _detached(gitread.head(cwd))
+    if not name:
+        return _detached(gitread.head(cwd))
+    return name if MERGED_ID.fullmatch(name) else _own_name(cwd, name)
+
+
+def check(store, cwd, branch):
+    """The ID of the page for `branch`. Raises NoBranch if there is nothing to show."""
+    cwd = find_repo(cwd)[0]
+    if MERGED_ID.fullmatch(branch):
+        find_merge(store, cwd, branch)
+        return branch
+    name = _own_name(cwd, branch)
+    if not gitread.tip(cwd, branch) and branch != gitread.current_branch(cwd) and not any(
+            name in branches_of(turn) for _, turn in recorded_turns(store.sessions())):
+        raise NoBranch(branch)
+    return name
+
+
+def on_main(cwd, name):
+    main = gitread.main_branch(cwd)
+    return bool(name and main and name in (main, gitread.main_name(main)))
+
+
+def find_merge(store, cwd, branch):
+    """(history, name, Merge) for an ID like NAME~HASH. Raises NoBranch if that merge
+    didn't bring in a branch called NAME."""
+    name, start = MERGED_ID.fullmatch(branch).groups()
+    history = History(cwd, [turn for _, turn in recorded_turns(store.sessions())], store.patch, search,
+                      only=name, merge=start)
+    use = next((use for use in history.merges.get(name, ()) if use.commit.hash.startswith(start)), None)
+    if not use:
+        raise NoBranch(branch)
+    return history, name, use
 
 
 # which commits and Turns ----------------------------------------------
@@ -102,52 +149,38 @@ def page_name(cwd, branch=None):
 class _View:
     """What the page is about: a branch, its commits and its own Turns."""
 
-    def __init__(self, cwd, branch, turns):
+    def __init__(self, cwd, branch, turns, store):
         current = gitread.current_branch(cwd)
         self.name = branch or current
         self.label = self.name
         self.since = 0              # the start of the period shown, or 0 for all of it
-        self.landed = False         # nothing on it is missing from the base
-        self.gone = False           # recorded, but git no longer has the branch
+        self.window = None          # (after, until): the times it is about, for NAME~HASH
         self.commits = []
-        self.tip = None
-        main = gitread.main_branch(cwd)
-        tip = _tip(cwd, self.name) if self.name else gitread.head(cwd)
+        main = self.base = gitread.main_branch(cwd)
+        if branch and MERGED_ID.fullmatch(branch):
+            history, self.name, use = find_merge(store, cwd, branch)
+            self.window = history.window(self.name, use)
+            self.turns = history.turns_in(self.name, use)
+            self.recorded = bool(self.turns)
+            self.commits = _log(cwd, use.parent, "^%s^1" % use.commit.hash)
+            return
+        tip = gitread.tip(cwd, self.name) if self.name else gitread.head(cwd)
         if tip and self.name:
             self.name = self.label = _own_name(cwd, self.name)
         self.turns = [t for t in turns if self.name and self.name in branches_of(t)]
         self.recorded = bool(self.turns)
-        if self.name and not tip and self.name != current:
-            if not self.turns:
-                raise SystemExit('No branch called "%s" in this repo.' % self.name)
-            self.gone = True
+        if self.name and not tip and self.name != current and not self.turns:
+            raise NoBranch(self.name)
 
-        on_main = bool(self.name and main and self.name in (main, main.partition("/")[2]))
-        self.base = None if on_main else main
-        # A local main can be ahead of the remote one. Its commits are not the branch's.
-        local = (main or "").partition("/")[2]
-        self.bases = [ref for ref in (main, local) if ref and _tip(cwd, ref)] if self.base else []
-
-        if self.gone:
-            self.tip = next((t["head_after"] for t in reversed(self.turns) if t.get("head_after")
-                             and _commit(cwd, t["head_after"])), None)
-            for ref in self.bases if self.tip else ():
-                merge = _merge_of(cwd, self.tip, ref)
-                if merge:       # the merge also brought in what came after the last Turn
-                    self.commits = [c for c in _log(cwd, merge, "^%s^1" % merge) if c["hash"] != merge]
-                    break
-        elif tip and self.base:
-            self.commits = _log(cwd, tip, *["^" + _tip(cwd, ref) for ref in self.bases])
-            if not self.commits:
-                self.landed = True
-                self.commits = _landed_commits(cwd, self.name, tip, self.bases)
+        is_main = on_main(cwd, self.name)
+        if is_main or not main:
+            self.base = None
+            if tip:
+                self._recent(cwd, main, tip, is_main)
+        elif self.name:
+            self._judged(cwd, turns, store)
         elif tip:
-            # The main branch, or a repo where no main branch can be found.
-            start = datetime.now(timezone.utc) - timedelta(days=MAIN_DAYS)
-            self.since = int(start.timestamp())
-            self.commits = _log(cwd, tip, "--first-parent", "--no-merges", "--since=%d" % self.since)
-            self.turns = [t for t in self.turns if (
-                seconds(t.get("started_at")) or seconds(t.get("ended_at"))) >= self.since]
+            self.commits = _log(cwd, tip, *["^" + gitread.tip(cwd, ref) for ref in gitread.main_refs(cwd, main)])
 
         if not self.name:
             self.label = _detached(tip)
@@ -155,109 +188,117 @@ class _View:
             self.turns = [t for t in turns if not t.get("branch") and t.get("head_after") in known]
             self.recorded = bool(self.turns)
 
+    def _recent(self, cwd, main, tip, is_main):
+        """The main branch, or a repo where no main branch can be found."""
+        start = datetime.now(timezone.utc) - timedelta(days=MAIN_DAYS)
+        self.since = int(start.timestamp())
+        tips = [gitread.tip(cwd, ref) for ref in gitread.main_refs(cwd, main)] if is_main else [tip]
+        line = split_line(main_line(cwd, tips, gitread.main_name(main)), tips, self.since)[0]
+        self.commits = _log(cwd, hashes=[c.hash for c in line if c.at >= self.since and len(c.parents) < 2])
+        self.turns = [t for t in self.turns if (
+            seconds(t.get("started_at")) or seconds(t.get("ended_at"))) >= self.since]
+
+    def _judged(self, cwd, turns, store):
+        """Any other branch: its own commits, or those it had when it landed."""
+        history = History(cwd, turns, store.patch, search, only=self.name)
+        fate = history.judge(self.name)
+        looked = history.may_have_landed(self.name, fate) if not (fate.exists and fate.commits) else ()
+        landed = search(history, [(self.name, looked, _first(looked))]).get(self.name) if looked else None
+        if landed:                  # read again, because the search saw only the recorded files
+            self.commits = _log(cwd, hashes=[c["hash"] for c in landed[0]])
+        elif fate.what:
+            self.commits = _log(cwd, *fate.what)
+        # Text written before the name was used again stays, and so do the Turns it is about.
+        with store.lock():
+            text = writing.stored(store, self.name)
+        kept = {t["id"] for t in fate.turns} | set(text["covers"] if text else ())
+        self.turns = [t for t in self.turns if t["id"] in kept]
+
+    def holds(self, at):
+        return not self.window or self.window[0] < at <= self.window[1]
+
+
+def _first(turns):
+    return min((seconds(t.get("started_at")) for t in turns), default=0)
+
 
 def _own_name(cwd, name):
     """`name`, or "x" when it was given as "origin/x"."""
-    remote = not _ref(cwd, "refs/heads/" + name) and _ref(cwd, "refs/remotes/" + name)
-    return name.partition("/")[2] if remote else name
+    remote = name.startswith("origin/") and not gitread.ref(cwd, "refs/heads/" + name) \
+        and gitread.ref(cwd, "refs/remotes/" + name)
+    return name[len("origin/"):] if remote else name
 
 
 def _detached(tip):
     return "%s (detached)" % (tip or "")[:7]
 
 
-def _commit(cwd, revision):
-    return (git(cwd, "rev-parse", "--verify", "--quiet", revision + "^{commit}") or "").strip() or None
+def search(history, members):
+    """{name: (commits on the main branch that hold its recorded lines, oldest first, the
+    links)}. `members` is [(name, its Turns, since when)]. Reads many branches at once.
+    One that can't be read is left out, and so is not known to have landed."""
+    wanted, groups, found = [], [], {}
+    for name, turns, since in members:
+        try:
+            patches = {turn["id"]: history.patch_of(turn["id"]) for turn in turns}
+            paths = {p for patch in patches.values() for f in patch["files"]
+                     for p in (f["path"], f.get("old_path")) if p}
+        except Exception as fault:
+            debug(name, fault)
+            continue
+        if paths:
+            wanted.append((name, turns, patches, paths, since))
+    for one in wanted:
+        if groups and len(groups[-1][0] | one[3]) <= MANY_PATHS:
+            groups[-1] = (groups[-1][0] | one[3], groups[-1][1] + [one])
+        else:
+            groups.append((one[3], [one]))
+    while groups:
+        paths, some = groups.pop()
+        try:
+            commits = _log(history.cwd, *history.limits(min(one[4] for one in some)), "--no-merges",
+                           paths=sorted(paths) if len(paths) <= MANY_PATHS else (), whole=True)
+        except (Exception, SystemExit) as fault:
+            debug(some[0][0], fault)
+            groups += [(one[3], [one]) for one in some] if len(some) > 1 else []
+            continue
+        for name, turns, patches, own, since in some:
+            try:
+                near = [c for c in commits if seconds(c["committed"]) >= since and any(
+                    f["path"] in own or f["old_path"] in own for f in c["files"])]
+                links = link(turns, patches, near)
+            except Exception as fault:
+                debug(name, fault)
+                continue
+            hashes = {commit for one in links.values() for commit in one["commits"]}
+            if hashes:
+                found[name] = ([c for c in near if c["hash"] in hashes], links)
+    return found
 
 
-def _ref(cwd, name):
-    """The commit a ref points at. Unlike `_commit`, takes no "~1" or "@{0}"."""
-    return _commit(cwd, name) if git(cwd, "show-ref", "--verify", "--quiet", name) is not None else None
-
-
-def _tip(cwd, name):
-    for prefix in ("refs/heads/", "refs/remotes/", "refs/remotes/origin/"):
-        if prefix != "refs/heads/" and name.rpartition("/")[2] == "HEAD":
-            continue                # names the remote's main branch, not a branch
-        found = _ref(cwd, prefix + name)
-        if found:
-            return found
-    return None
-
-
-def _merge_of(cwd, tip, base):
-    """The merge commit that brought `tip` into `base`, or None if there is none."""
-    line = set((git(cwd, "rev-list", "--first-parent", base, "--") or "").split())
-    if tip in line:
-        return None
-    after = git(cwd, "rev-list", "--ancestry-path", "--merges", "--topo-order", "--reverse",
-                base, "^" + tip, "--") or ""
-    return next((commit for commit in after.split() if commit in line), None)
-
-
-def _landed_commits(cwd, name, tip, bases):
-    """The commits of a branch that is already in the base, if git still shows where it began."""
-    for ref in bases:
-        merge = _merge_of(cwd, tip, ref)
-        if merge:
-            return _log(cwd, tip, "^%s^1" % merge)
-    # Fast-forwarded, or nothing committed yet. Only the branch's own reflog can tell.
-    entries = git(cwd, "log", "-g", "--format=%H %gs", "refs/heads/%s" % name, "--") if name else None
-    start = None
-    for entry in (entries or "").splitlines():
-        commit, _, action = entry.partition(" ")
-        onto = re.search(r"\(finish\).* onto ([0-9a-f]{7,})$", action)
-        if onto or action.startswith("branch: ") or any(
-                action in ("merge %s: Fast-forward" % ref, "reset: moving to %s" % ref) for ref in bases):
-            start = onto.group(1) if onto else commit
-            break
-    if start is None or git(cwd, "merge-base", "--is-ancestor", start, tip) is None:
-        return []
-    return _log(cwd, tip, "^" + start, "--first-parent")
-
-
-def _find_landed(cwd, view, patches):
-    """Commits in the base that hold the branch's recorded lines, as after a squash.
-
-    With no trace there, a deleted branch falls back to its last recorded commit,
-    which git keeps for a while."""
-    paths = sorted({p for patch in patches.values() for f in patch["files"]
-                    for p in (f["path"], f.get("old_path")) if p})
-    if view.base and paths:
-        since = "--since=%d" % min(seconds(t.get("started_at")) for t in view.turns)
-        few = len(paths) <= MANY_PATHS
-        found = _log(cwd, *[_tip(cwd, ref) for ref in view.bases], "--no-merges", since,
-                     paths=paths if few else ())
-        links = link(view.turns, patches, found)
-        landed = {commit for one in links.values() for commit in one["commits"]}
-        if landed and not few:
-            return [c for c in found if c["hash"] in landed]
-        hashes = [c["hash"] for c in found if c["hash"] in landed]
-        if hashes:          # read again, because `paths` hid their other files
-            return _log(cwd, *hashes, "--no-walk=unsorted", reverse=False)
-    if view.gone and view.tip:
-        return _log(cwd, view.tip, *["^" + _tip(cwd, ref) for ref in view.bases]) if view.bases else []
-    return []
+def debug(name, fault):
+    if os.environ.get("AGENT_RECAP_DEBUG"):
+        print("Could not read all of branch %s: %r" % (name, fault), file=sys.stderr)
 
 
 # reading commits ------------------------------------------------------
 
-def _log(cwd, *what, paths=(), reverse=True):
-    """The commits `what` selects, oldest first, with their files and full diffs."""
-    order = ["--topo-order", "--reverse"] if reverse else []
-    scope = ["--encoding=UTF-8", "--no-show-signature", *order, *what, "--", *paths]
-    literal = {"GIT_LITERAL_PATHSPECS": "1"}
-    about = git(cwd, "log", "-z", "--format=%H%x00%P%x00%an%x00%aI%x00%cI%x00%s%x00%b", *scope,
-                env=literal, timeout=120)
-    diffs = git(cwd, "-c", "log.showRoot=true", "-c", "diff.suppressBlankEmpty=false", "log",
-                "--format=%x01%H", "--cc", "-p", *PLAIN_DIFF, *scope, env=literal, timeout=120)
-    if about is None or diffs is None:
+def _log(cwd, *what, paths=(), hashes=None, whole=False):
+    """The commits `what` selects, oldest first, with their files and full diffs, or those
+    in `hashes`, in that order. Diffs that can't be read leave only the files' names, or
+    with `whole` raise."""
+    if hashes is not None and not hashes:
+        return []
+    scope = ["--topo-order", "--reverse", *what, "--", *paths] if hashes is None else ["--no-walk=unsorted", "--stdin"]
+    about = git(cwd, "log", "-z", "--encoding=UTF-8", "--no-show-signature",
+                "--format=%H%x00%P%x00%an%x00%aI%x00%cI%x00%s%x00%b", *scope, lines=hashes,
+                env=LITERAL, timeout=120)
+    files = _diffs(cwd, scope, hashes) if about is not None else None
+    if about is None or files is None and whole:
         raise SystemExit("git could not read this branch's commits.")
-    files = {}
-    for part in ("\n" + diffs).split("\n" + MARK)[1:]:
-        commit, _, text = part.partition("\n")
-        files[commit] = _files(text)
     fields = about.split("\0")
+    if files is None:
+        files = _diffs_apart(cwd, [fields[at] for at in range(0, len(fields) - 6, 7)])
     commits = []
     for at in range(0, len(fields) - 6, 7):
         commit, parents, author, authored, committed, title, body = fields[at:at + 7]
@@ -268,6 +309,45 @@ def _log(cwd, *what, paths=(), reverse=True):
             "committed": _utc(datetime.fromtimestamp(seconds(committed), timezone.utc)),
             "merge": " " in parents, "files": files.get(commit, [])})
     return commits
+
+
+def _diffs(cwd, scope, hashes):
+    """{commit: its files}, or None if git can't read some of them."""
+    diffs = git(cwd, "-c", "log.showRoot=true", "-c", "diff.suppressBlankEmpty=false", "log",
+                "--encoding=UTF-8", "--no-show-signature", "--format=%x01%H", "--cc", "-p", *PLAIN_DIFF, *scope,
+                lines=hashes, env=LITERAL, timeout=120)
+    if diffs is None:
+        return None
+    files = {}
+    for part in ("\n" + diffs).split("\n" + MARK)[1:]:
+        commit, _, text = part.partition("\n")
+        files[commit] = _files(text)
+    return files
+
+
+def _diffs_apart(cwd, hashes):
+    """Like `_diffs`, when a damaged object or a partial clone lacks some: halves the list
+    until the unreadable commits stand alone, and gives only the names of their files."""
+    found, waiting, tries = {}, [hashes], MOST_TRIES
+    while waiting:
+        some = waiting.pop()
+        files = _diffs(cwd, NAMED, some) if tries > 0 else None
+        tries -= 1
+        if files is None and tries > 0 and len(some) > 1:
+            waiting += [some[:len(some) // 2], some[len(some) // 2:]]
+            continue
+        if files is None:
+            files = {}
+            listed = git(cwd, "-c", "log.showRoot=true", "log", "--no-show-signature", "--format=%x01%H",
+                         "--name-status", "--no-renames", "--no-relative", *NAMED, lines=some) or ""
+            for part in ("\n" + listed).split("\n" + MARK)[1:]:
+                commit, _, text = part.partition("\n")
+                rows = [row.split("\t", 1) for row in text.split("\n") if "\t" in row]
+                files[commit] = [{"path": _path(name), "old_path": None, "added": 0, "removed": 0, "diff": "",
+                                  "status": {"A": "added", "D": "deleted"}.get(kind, "modified"),
+                                  "omitted": "missing"} for kind, name in rows]
+        found.update(files)
+    return found
 
 
 def _files(text):

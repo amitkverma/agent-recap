@@ -644,9 +644,323 @@ html {
   text-overflow: ellipsis;
 }
 
+/* The repo's timeline. Places come from src/lib/repo-timeline.js, in pixels. */
+
+.repo-timeline {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--spacing-3);
+}
+
+/* Two lines are kept free, so the timeline never moves under the mouse. A longer text lies over it. */
+.repo-timeline .preview {
+  position: relative;
+  z-index: 3;
+  height: calc(2 * var(--preview-line));
+  overflow: visible;
+  color: var(--color-text-secondary);
+  line-height: var(--preview-line);
+  white-space: normal;
+  pointer-events: none;
+
+  --preview-line: 1.4em;
+}
+
+.repo-timeline .preview > span {
+  position: absolute;
+  inset: 0 0 auto;
+  background: var(--color-background-surface);
+  overflow-wrap: anywhere;
+}
+
+.lanes {
+  position: relative;
+}
+
+.lanes .slots {
+  display: block;
+  margin: 0;
+  padding: 0;
+}
+
+.lane-lines {
+  position: absolute;
+  inset: 0;
+}
+
+.lane-lines path {
+  fill: none;
+  stroke: var(--color-icon-secondary);
+  stroke-width: 2;
+}
+
+.lane-lines .main {
+  stroke: var(--color-text-primary);
+  stroke-width: 3;
+}
+
+/* Paler, so the ones passing behind other branches don't compete with them. */
+.lane-lines .curves {
+  stroke: var(--color-border-emphasized);
+}
+
+.lane-lines .grid {
+  stroke: var(--color-border);
+  stroke-width: 1;
+}
+
+/* How long a quiet branch has had nothing new. */
+.lane-lines .silence {
+  stroke: var(--color-icon-orange);
+  stroke-dasharray: 2 6;
+  stroke-linecap: round;
+}
+
+.lane-lines .active path:not(.silence),
+.lane-lines path.active {
+  stroke: var(--color-accent);
+  stroke-width: 3;
+}
+
+.tick {
+  position: absolute;
+  inset-block-start: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm);
+  line-height: 20px;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+
+.lane {
+  position: absolute;
+  height: 58px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.lane:focus-visible,
+.release-chip:focus-visible {
+  border-radius: var(--radius-inner);
+  outline: var(--focus-outline-width) solid var(--focus-outline-color);
+}
+
+/* Covers the lines of other branches that pass behind it. */
+.lane-label {
+  position: absolute;
+  inset-block-start: 22px;
+  display: grid;
+  box-sizing: border-box;
+  max-width: 100%;
+  padding-inline: 2px;
+  background: var(--color-background-surface);
+}
+
+.lane-name,
+.lane-detail {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lane-name {
+  font-family: var(--font-family-code);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 18px;
+}
+
+.lane-detail {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm);
+  line-height: 16px;
+}
+
+.lane-status.quiet {
+  color: var(--color-text-orange);
+  font-weight: 600;
+}
+
+.lane:hover .lane-name {
+  text-decoration: underline;
+}
+
+.lane-mark,
+.end {
+  position: absolute;
+  box-sizing: border-box;
+  transform: translate(-50%, -50%);
+}
+
+.lane-mark.commit,
+.key.commit {
+  height: 7px;
+  border-radius: var(--radius-full);
+  background: var(--color-icon-secondary);
+}
+
+.lane-mark.highlight,
+.key.highlight {
+  height: 18px;
+  border-radius: var(--radius-inner);
+  background: var(--color-text-blue);
+  color: var(--color-background-surface);
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  line-height: 18px;
+  text-align: center;
+  text-decoration: none;
+}
+
+.lane-mark.merge,
+.key.merge {
+  height: 12px;
+  border: 2px solid var(--color-text-primary);
+  border-radius: var(--radius-full);
+  background: var(--color-background-surface);
+  color: var(--color-text-primary);
+  font-weight: 600;
+  text-align: center;
+  text-decoration: none;
+}
+
+.lane-mark.merge.many {
+  height: 20px;
+  font-size: var(--font-size-sm);
+  line-height: 16px;
+}
+
+a.lane-mark:hover {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
+}
+
+/* The three ways a branch can stop short of the main line differ in shape as well as colour. */
+.end,
+.key.open,
+.key.quiet {
+  width: 12px;
+  height: 12px;
+  border-radius: var(--radius-full);
+}
+
+.end {
+  pointer-events: none;
+}
+
+.end.open,
+.key.open {
+  background: var(--color-icon-green);
+}
+
+.end.quiet {
+  border: 2px solid var(--color-icon-orange);
+  background: var(--color-background-surface);
+}
+
+.end.deleted,
+.key.deleted {
+  width: 12px;
+  height: 12px;
+  background: var(--color-icon-red);
+  clip-path: polygon(20% 0, 50% 30%, 80% 0, 100% 20%, 70% 50%, 100% 80%, 80% 100%, 50% 70%, 20% 100%, 0 80%, 30% 50%, 0 20%);
+}
+
+.release-chip {
+  position: absolute;
+  box-sizing: border-box;
+  height: 20px;
+  padding: 0 var(--spacing-1);
+  overflow: hidden;
+  border: var(--border-width) solid var(--color-border-emphasized);
+  border-radius: var(--radius-inner);
+  background: var(--color-background-surface);
+  color: inherit;
+  font-family: inherit;
+  font-size: var(--font-size-sm);
+  line-height: 18px;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transform: translate(-50%, -50%);
+}
+
+.key {
+  display: inline-block;
+  flex: none;
+  box-sizing: border-box;
+}
+
+.key.commit { width: 7px; }
+.key.merge { width: 12px; }
+
+.key.highlight {
+  width: 14px;
+  height: 14px;
+}
+
+.key.quiet {
+  width: 22px;
+  height: 0;
+  border-radius: 0;
+  border-block-start: 2px dotted var(--color-icon-orange);
+}
+
+.key.release {
+  width: 18px;
+  height: 12px;
+  border: var(--border-width) solid var(--color-text-secondary);
+  border-radius: 3px;
+}
+
+/* The list of branches */
+
+.list-controls > :first-child {
+  flex: 1 1 16rem;
+  max-width: 28rem;
+}
+
+.branch-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 13rem 13rem;
+  gap: var(--spacing-2) var(--spacing-6);
+  align-items: start;
+  padding-block: var(--spacing-3);
+}
+
+.branch-row,
+.branch-link {
+  overflow-wrap: anywhere;
+}
+
+.branch-link {
+  font-family: var(--font-family-code);
+  font-weight: 600;
+}
+
+/* The whole row opens the branch. */
+.branch-link::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+
+.branch-row:hover {
+  background: var(--color-background-muted);
+}
+
 @media (max-width: 900px) {
   .columns {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .branch-row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .branch-row > :first-child {
+    grid-column: 1 / -1;
   }
 
   /* Astryx sets the display of its own components in a layer, so this wins. */
@@ -656,6 +970,11 @@ html {
 }
 
 @media (max-width: 600px) {
+  .branch-row {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 3fr);
+    column-gap: var(--spacing-4);
+  }
+
   .page {
     padding: var(--spacing-5) var(--spacing-4) var(--spacing-8);
   }

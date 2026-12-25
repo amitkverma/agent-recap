@@ -8,8 +8,7 @@ import {VStack} from '@astryxdesign/core/VStack';
 import {noCommitFilesReason, noCommitsReason, noPromptsNotice, periodText, totals} from './lib/archive.js';
 import {count, formatDays, formatMoment, formatNumber, formatRange} from './lib/format.js';
 import {authorText, editedText, writingStatus} from './lib/highlights.js';
-import {eventHref, highlightHref} from './lib/route.js';
-import {Changes, FileList, Fold, Panel, PromptLinks, PromptRefs, Signals} from './parts.jsx';
+import {Changes, FileList, Fold, Panel, Path, PromptLinks, PromptRefs, Signals} from './parts.jsx';
 
 const OVERVIEW_LIMIT = 8;
 
@@ -171,7 +170,7 @@ function Highlights({highlights}) {
               <VStack gap={1}>
                 <HStack gap={2} align="center" wrap="wrap">
                   <Heading level={3}>
-                    <Link type="inherit" color="primary" href={highlightHref(highlight.id)}>{highlight.title}</Link>
+                    <Link type="inherit" color="primary" href={highlight.href}>{highlight.title}</Link>
                   </Heading>
                   {highlight.pinned ? <Token size="sm" color="gray" label="Pinned by the user" /> : null}
                 </HStack>
@@ -197,7 +196,7 @@ function CommitTitles({commits, onReveal}) {
       <ul className="overview">
         {commits.slice(0, OVERVIEW_LIMIT).map((commit) => (
           <li key={commit.hash}>
-            <Link color="primary" isStandalone href={eventHref(`commit/${commit.hash}`)} onClick={() => onReveal([`commit/${commit.hash}`])}>
+            <Link color="primary" isStandalone href={commit.href} onClick={() => onReveal([`commit/${commit.hash}`])}>
               {commit.title || commit.short}
             </Link>
           </li>
@@ -245,7 +244,7 @@ export function BranchPage({archive, open, onToggle, onReveal, missingTarget}) {
 
   const head = (
     <VStack gap={2}>
-      {archive.repo ? <Text type="supporting">{archive.repo}</Text> : null}
+      <Path repo={archive.repo}>Branch</Path>
       <Heading level={1} id="page-title" tabIndex={-1} className="branch-name">{branch.name}</Heading>
       <Text color="secondary" display="block">{facts.join(' · ')}</Text>
     </VStack>

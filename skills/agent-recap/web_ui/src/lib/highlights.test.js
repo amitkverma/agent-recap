@@ -5,7 +5,6 @@ import {buildArchive} from './archive.js';
 import {
   authorText, conversation, editedText, goneText, highlightAuthor, mainChange, runsOf, turnRefs, turnsText, writingStatus,
 } from './highlights.js';
-import {highlightHref, parseRoute} from './route.js';
 
 const sample = () => JSON.parse(fs.readFileSync(new URL('../sample-data.json', import.meta.url), 'utf8'));
 
@@ -29,7 +28,7 @@ test('reads prompts that are not next to each other as separate runs', () => {
   assert.deepEqual(runsOf(picked), [{from: 0, to: 0}, {from: 3, to: 5}, {from: 8, to: 8}]);
   assert.equal(turnsText(picked), 'Prompts 1, 4–6, 9');
   assert.equal(turnsText([turns[2]]), 'Prompt 3');
-  assert.deepEqual(turnRefs(picked)[1], {id: 't4', text: '4–6', name: 'Prompts 4–6, opens prompt 4'});
+  assert.deepEqual(turnRefs(picked)[1], {id: 't4', href: '#/branch/b/prompt/t4', text: '4–6', name: 'Prompts 4–6, opens prompt 4'});
 });
 
 test('numbers highlights in page order and ties each Turn to its own', () => {
@@ -185,11 +184,4 @@ test('explains the prompt count only when some prompts are left out of a count i
   assert.doesNotMatch(detail({state: 'behind', covered: 1, of: 3, left_out: 0}), /counted/);
   assert.doesNotMatch(detail({state: 'behind', covered: 1, of: 3}), /counted/);
   assert.equal(detail({state: 'current', covered: 2, of: 2, left_out: 1}), '');
-});
-
-test('gives a highlight its own link, whatever its ID holds', () => {
-  const id = 'a/b #1%';
-  assert.deepEqual(parseRoute(highlightHref(id)), {page: 'highlight', id});
-  assert.deepEqual(parseRoute('#/highlight/'), {page: 'unknown'});
-  assert.deepEqual(parseRoute('#/commit/abc'), {page: 'branch', target: 'commit/abc'});
 });

@@ -1,264 +1,219 @@
-import {useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
+import {useEffect, useMemo, useReducer, useRef, useState} from 'react';
 import {AppShell} from '@astryxdesign/core/AppShell';
-import {Heading} from '@astryxdesign/core/Heading';
+import {Button} from '@astryxdesign/core/Button';
+import {HStack} from '@astryxdesign/core/HStack';
 import {Link} from '@astryxdesign/core/Link';
 import {Text} from '@astryxdesign/core/Text';
-import {VisuallyHidden} from '@astryxdesign/core/VisuallyHidden';
-import {VStack} from '@astryxdesign/core/VStack';
-import {BranchPage} from './BranchPage.jsx';
-import {HighlightPage} from './HighlightPage.jsx';
-import {PromptPage} from './PromptPage.jsx';
-import {Timeline} from './Timeline.jsx';
+import {BranchScreen} from './BranchScreen.jsx';
+import {Notice, Path} from './parts.jsx';
+import {RepoPage} from './RepoPage.jsx';
 import {buildArchive, dataProblem} from './lib/archive.js';
-import {BRANCH_HREF, highlightHref, parseRoute, promptHref} from './lib/route.js';
-import {stepSelection} from './lib/timeline.js';
+import {branchUrl, createLoader, loadJson, repoUrl} from './lib/load.js';
+import {buildRepo, repoProblem} from './lib/repo.js';
+import {parseRoute, REPO_HREF} from './lib/route.js';
+import {readView, writeView} from './lib/view.js';
 
-const DATA = './data.json';
+const VIEW_KEY = 'agent-recap-view';
 
-const NOT_FOUND = {
-  prompt: {
-    title: 'This prompt is not in the recap',
-    detail: 'It may belong to another branch, be older than the period shown, or have been deleted.',
-  },
-  highlight: {
-    title: 'This highlight is not in the recap',
-    detail: 'It may belong to another branch, have been rewritten, or have no prompts left on this page.',
-  },
-  unknown: {title: 'There is no page at this link', detail: 'The link may be incomplete.'},
-};
+// A reload is how the page is brought up to date, so it must not undo what was chosen.
+function savedView() {
+  try {
+    return readView(window.sessionStorage.getItem(VIEW_KEY));
+  } catch {
+    return readView(null);
+  }
+}
 
-function Notice({title, detail, children}) {
+function saveView(view) {
+  try {
+    window.sessionStorage.setItem(VIEW_KEY, writeView(view));
+  } catch {
+    // Storage can be turned off. The choices then last until a reload.
+  }
+}
+
+async function load(url, signal) {
+  if (import.meta.env.DEV) {
+    // Vite answers a missing file with the page itself. Then there is no real data in public/.
+    const response = await fetch(url, {signal, cache: 'no-store'});
+    if (response.headers.get('content-type')?.includes('text/html')) {
+      const {loadSample} = await import('./sample-repo.js');
+      return loadSample(url, signal, new URLSearchParams(window.location.search).get('sample'));
+    }
+  }
+  return loadJson(url, {signal});
+}
+
+/** What `url` answered, as {data}, {error} or neither while it loads. Data is kept until a reload. */
+function useAnswer(loader, url) {
+  const [, redraw] = useReducer((times) => times + 1, 0);
+  const [attempt, again] = useReducer((times) => times + 1, 0);
+  useEffect(() => (url ? loader.open(url, redraw) : undefined), [loader, url, attempt]);
+  const retry = () => {
+    loader.forget(url);
+    again();
+  };
+  return {...(url && loader.get(url)), retry};
+}
+
+/** A page with no branch or repo to draw: one is loading, can't be shown, or was never there. */
+function NoticeScreen({name, isArrival, isBusy = false, ...notice}) {
+  useEffect(() => {
+    const onKeyDown = (event) => {
+      if (event.key === 'Escape' && !event.defaultPrevented) window.location.hash = REPO_HREF;
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+  useEffect(() => {
+    document.title = `${name} · Agent Recap`;
+    if (!isArrival) return;
+    window.scrollTo(0, 0);
+    document.getElementById('page-title')?.focus({preventScroll: true});
+  }, [name, isArrival, isBusy]);
+
   return (
-    <VStack gap={3} maxWidth="60ch">
-      <Heading level={1} id="page-title" tabIndex={-1}>{title}</Heading>
-      <Text color="secondary" display="block">{detail}</Text>
-      {children}
-    </VStack>
+    <AppShell height="auto" variant="section" contentPadding={0}>
+      <section className="page" aria-busy={isBusy}><Notice {...notice} /></section>
+    </AppShell>
   );
 }
 
-function ArchiveScreen({archive}) {
-  const {turns, highlights} = archive;
+function branchProblem({data, error}) {
+  if (data) return dataProblem(data);
+  return error ? {title: "This branch couldn't be opened", detail: error.message} : null;
+}
+
+export default function App() {
   const [hash, setHash] = useState(window.location.hash);
-  const [lastSelected, setLastSelected] = useState(Math.max(0, turns.length - 1));
-  const [open, setOpen] = useState(() => new Set());
-  const [cards, setCards] = useState(false);
   const route = useMemo(() => parseRoute(hash), [hash]);
-  const turn = route.page === 'prompt' ? archive.turnById.get(route.id) : undefined;
-  const selected = turn ? turn.index : lastSelected;
-  const highlight = route.page === 'highlight' ? archive.highlightById.get(route.id) : undefined;
-  const [lastHighlight, setLastHighlight] = useState(0);
-  // What the timeline keeps in sight: the last point or bar chosen.
-  const [inView, setInView] = useState(`point-${selected}`);
-  const wasOnHighlight = useRef(false);
-  // Where focus goes once the next page is drawn. Null means the usual place.
-  const focusNext = useRef(null);
-  const branchScroll = useRef(0);
-  const isFirstDraw = useRef(true);
+  const [view] = useState(savedView);
+  const [days, setDays] = useState(view.days);
+  const [list, setList] = useState(view.list);
+  const loader = useRef(null);
+  loader.current ??= createLoader(load);
+  // Where each page was left: how far down, what had focus, which rows were open.
+  const places = useRef({repo: {scroll: view.scroll}, branches: new Map()});
+  const isArrival = useRef(false);
+  const last = useRef(route);
 
-  const toggle = useCallback((key, isOpen) => setOpen((previous) => {
-    const next = new Set(previous);
-    if (isOpen) next.add(key);
-    else next.delete(key);
-    return next;
-  }), []);
+  const isRepo = route.page === 'repo';
+  const repoAnswer = useAnswer(loader.current, isRepo ? repoUrl(days) : null);
+  const branchAnswer = useAnswer(loader.current, route.branch ? branchUrl(route.branch) : null);
+  const repoIssue = repoAnswer.data ? repoProblem(repoAnswer.data) : null;
+  const branchIssue = route.branch ? branchProblem(branchAnswer) : null;
+  const repo = useMemo(() => (repoAnswer.data && !repoIssue ? buildRepo(repoAnswer.data) : null), [repoAnswer.data]);
+  const archive = useMemo(
+    () => (branchAnswer.data && !branchIssue ? buildArchive(branchAnswer.data, route.branch) : null),
+    [branchAnswer.data, route.branch],
+  );
+  const name = repo?.name || archive?.repo;
+  const repoName = useRef('');
+  if (name) repoName.current = name;
 
-  const reveal = useCallback((keys) => {
-    setOpen((previous) => new Set([...previous, ...keys]));
-    // Clicking the link of the page already open changes no address, so go there by hand.
-    if (window.location.hash === `#/${keys[0]}`) goToRow(keys[0]);
+  const latest = useRef(null);
+  latest.current = {days, list, isRepoShown: Boolean(isRepo && repo)};
+  useEffect(() => {
+    const onLeave = () => {
+      const {isRepoShown, ...choices} = latest.current;
+      saveView({...choices, scroll: isRepoShown ? window.scrollY : places.current.repo.scroll});
+    };
+    window.addEventListener('pagehide', onLeave);
+    return () => window.removeEventListener('pagehide', onLeave);
   }, []);
+
+  const placeOf = (branch) => {
+    const {branches} = places.current;
+    if (!branches.has(branch)) branches.set(branch, {});
+    return branches.get(branch);
+  };
 
   useEffect(() => {
     window.history.scrollRestoration = 'manual';
+    window.history.replaceState({seen: true}, '');
     const onHashChange = () => {
-      if (document.querySelector('[data-page="branch"]')) branchScroll.current = window.scrollY;
+      const left = last.current;
+      const next = parseRoute(window.location.hash);
+      if (left.page === 'repo') {
+        places.current.repo = {scroll: window.scrollY, focus: document.activeElement?.id};
+      } else if (left.page === 'branch') {
+        placeOf(left.branch).scroll = window.scrollY;
+      }
+      if (left.branch) places.current.repo.branch = left.branch;
+      // Going back to a branch keeps its place. Opening it again from the repo starts at the top.
+      const isBack = Boolean(window.history.state?.seen);
+      if (next.branch && next.branch !== left.branch && !isBack) places.current.branches.delete(next.branch);
+      window.history.replaceState({seen: true}, '');
+      isArrival.current = true;
+      last.current = next;
       setHash(window.location.hash);
     };
     window.addEventListener('hashchange', onHashChange);
     return () => window.removeEventListener('hashchange', onHashChange);
   }, []);
 
-  useLayoutEffect(() => {
-    if (turn) {
-      setLastSelected(turn.index);
-      setInView(`point-${turn.index}`);
-      if (turn.highlight) setLastHighlight(turn.highlight.index);
-    }
-    if (highlight) {
-      setLastSelected(highlight.turns[0].index);
-      setLastHighlight(highlight.index);
-      setInView(`span-${highlight.index}`);
-    }
-    if (route.target) toggle(route.target, true);
-  }, [route, turn, highlight, toggle]);
-
-  useEffect(() => {
-    const isFirst = isFirstDraw.current;
-    isFirstDraw.current = false;
-    const wanted = focusNext.current;
-    focusNext.current = null;
-    const cameFromHighlight = wasOnHighlight.current;
-    wasOnHighlight.current = Boolean(highlight);
-    if (route.target) {
-      goToRow(route.target);
-      return;
-    }
-    if (isFirst) return;
-    window.scrollTo(0, route.page === 'branch' ? branchScroll.current : 0);
-    if (wanted === 'keep' && document.activeElement !== document.body) return;
-    const back = cameFromHighlight ? `span-${lastHighlight}` : `point-${selected}`;
-    const place = document.getElementById(wanted || (route.page === 'branch' ? back : 'page-title')) || document.getElementById('page-title');
-    place?.focus({preventScroll: true});
-    // Only a change of page moves focus. `selected` and `lastHighlight` are read, not watched.
-  }, [route]);
-
-  const select = useCallback((index, moveFocus = false) => {
-    if (turn) {
-      focusNext.current = moveFocus ? `point-${index}` : 'keep';
-      if (index !== turn.index) window.location.replace(promptHref(turns[index].id));
-      else focusNext.current = null;
-    } else {
-      setLastSelected(index);
-      setInView(`point-${index}`);
-    }
-    if (moveFocus) document.getElementById(`point-${index}`)?.focus({preventScroll: true});
-  }, [turn, turns]);
-
-  /** Opens another highlight from a highlight's page. Elsewhere it only moves along the bars. */
-  const selectHighlight = useCallback((index, moveFocus = false) => {
-    if (highlight && index !== highlight.index) {
-      focusNext.current = moveFocus ? `span-${index}` : 'keep';
-      window.location.replace(highlightHref(highlights[index].id));
-    }
-    setLastHighlight(index);
-    setInView(`span-${index}`);
-    if (moveFocus) document.getElementById(`span-${index}`)?.focus({preventScroll: true});
-  }, [highlight, highlights]);
-
-  useEffect(() => {
-    const onKeyDown = (event) => {
-      if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-      if (event.key === 'Escape') {
-        if (cards) setCards(false);
-        else if (route.page !== 'branch') window.location.hash = BRANCH_HREF;
-        return;
-      }
-      // Diffs scroll sideways with the same keys.
-      if (event.target.closest?.('[data-scrolls]')) return;
-      const inTimeline = event.target.closest?.('.timeline');
-      if (!inTimeline && !event.key.startsWith('Arrow')) return;
-      // On a highlight's page the arrows move between highlights, unless a prompt's point has focus.
-      const onHighlights = event.target.closest?.('[data-highlight]')
-        || (highlight && !event.target.closest?.('.point'));
-      const next = onHighlights
-        ? stepSelection(event.key, lastHighlight, highlights.length)
-        : stepSelection(event.key, selected, turns.length);
-      if (next == null) return;
-      event.preventDefault();
-      if (onHighlights) selectHighlight(next, true);
-      else select(next, true);
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [cards, route, selected, select, turns.length, highlight, highlights.length, lastHighlight, selectHighlight]);
-
-  useEffect(() => {
-    const name = turn ? `Prompt ${turn.number}` : highlight?.title;
-    document.title = name ? `${name} · ${archive.branch.name}` : `${archive.branch.name} · Agent Recap`;
-  }, [turn, highlight, archive]);
-
-  let page;
-  if (turn) {
-    page = <PromptPage archive={archive} turn={turn} onStep={() => { focusNext.current = 'keep'; }} />;
-  } else if (highlight) {
-    page = (
-      <HighlightPage
-        archive={archive}
-        highlight={highlight}
-        isOldLink={highlight.id !== route.id}
-        onStep={() => { focusNext.current = 'keep'; }}
+  if (isRepo) {
+    return (
+      <RepoPage
+        repo={repo}
+        name={repoName.current}
+        days={days}
+        onDays={setDays}
+        problem={repoIssue || (repoAnswer.error && {title: "The repo couldn't be read", detail: repoAnswer.error.message})}
+        onRetry={repoIssue ? null : repoAnswer.retry}
+        list={list}
+        onList={(change) => setList((previous) => ({...previous, ...change}))}
+        place={places.current.repo}
+        isArrival={isArrival.current}
       />
     );
-  } else if (route.page === 'branch') {
-    const missing = route.target && !archive.story.some((event) => event.key === route.target);
-    page = <BranchPage archive={archive} open={open} onToggle={toggle} onReveal={reveal} missingTarget={missing} />;
-  } else {
-    page = (
-      <Notice
-        {...(NOT_FOUND[route.page] || NOT_FOUND.unknown)}
-      >
-        <Link isStandalone href={BRANCH_HREF}>Go to {archive.branch.name}</Link>
-      </Notice>
+  }
+  if (archive) {
+    return (
+      <BranchScreen
+        key={route.branch}
+        archive={archive}
+        route={route}
+        isArrival={isArrival.current}
+        memory={placeOf(route.branch)}
+      />
     );
   }
-
+  const wayOut = <Link isStandalone href={REPO_HREF}>See all branches</Link>;
+  if (!route.branch) {
+    return (
+      <NoticeScreen
+        name="Page not found"
+        isArrival={isArrival.current}
+        title="There is no page at this link"
+        detail="The link may be incomplete, or from an older version."
+      >
+        <Text>{wayOut}</Text>
+      </NoticeScreen>
+    );
+  }
+  // An ID can end in the hash of a merge, which is no part of the name.
+  const branchName = route.branch.replace(/~[^~]*$/, '');
   return (
-    <AppShell height="auto" variant="section" contentPadding={0}>
-      <section className="app">
-        <section className="page" data-page={route.page}>{page}</section>
-        <VisuallyHidden as="div" role="status">
-          {turn ? `Prompt ${turn.number} of ${turns.length}` : highlight ? `Highlight ${highlight.number} of ${highlights.length}: ${highlight.title}` : ''}
-        </VisuallyHidden>
-        {turns.length ? (
-          <Timeline
-            archive={archive}
-            selected={selected}
-            highlight={highlight}
-            lastHighlight={lastHighlight}
-            inView={inView}
-            isOpenPage={Boolean(turn)}
-            cards={cards}
-            onCards={setCards}
-            onSelect={select}
-            onSelectHighlight={selectHighlight}
-            onReveal={reveal}
-          />
-        ) : null}
-      </section>
-    </AppShell>
-  );
-}
-
-function goToRow(key) {
-  // Rows open first, then are measured.
-  requestAnimationFrame(() => {
-    const row = document.getElementById(key);
-    row?.scrollIntoView({block: 'start'});
-    row?.querySelector('button')?.focus({preventScroll: true});
-  });
-}
-
-async function loadData(signal) {
-  const response = await fetch(DATA, {cache: 'no-store', signal});
-  // Vite answers a missing file with the page itself.
-  const isMissing = !response.ok || response.headers.get('content-type')?.includes('text/html');
-  if (isMissing && import.meta.env.DEV) return (await import('./sample-data.json')).default;
-  if (!response.ok) throw new Error(`${response.status} ${response.statusText}`);
-  return response.json();
-}
-
-export default function App() {
-  const [data, setData] = useState(null);
-  const [error, setError] = useState(null);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    loadData(controller.signal).then(setData, (reason) => {
-      if (reason.name !== 'AbortError') setError(reason);
-    });
-    return () => controller.abort();
-  }, []);
-
-  const problem = error
-    ? {title: "The recap data couldn't be loaded", detail: `Run /agent-recap again to rebuild it. (${error.message})`}
-    : data && dataProblem(data);
-  const archive = useMemo(() => (data && !problem ? buildArchive(data) : null), [data]);
-
-  if (archive) return <ArchiveScreen archive={archive} />;
-  return (
-    <AppShell height="auto" variant="section" contentPadding={5}>
-      {problem ? <Notice {...problem} /> : <Text color="secondary">Loading the recap…</Text>}
-    </AppShell>
+    <NoticeScreen
+      key={route.branch}
+      name={branchName}
+      isArrival={isArrival.current}
+      isBusy={!branchIssue}
+      path={<Path repo={repoName.current}>Branch</Path>}
+      title={branchIssue ? branchIssue.title : branchName}
+      detail={branchIssue ? branchIssue.detail : <span role="status">Loading this branch…</span>}
+    >
+      {branchIssue ? (
+        <HStack gap={4} align="center" wrap="wrap">
+          {branchAnswer.data ? null : <Button size="sm" label="Try again" onClick={() => {
+            // The button goes away, so focus goes to the title of whatever comes next.
+            isArrival.current = true;
+            branchAnswer.retry();
+          }} />}
+          {wayOut}
+        </HStack>
+      ) : null}
+    </NoticeScreen>
   );
 }

@@ -1,5 +1,4 @@
 import {useState} from 'react';
-import {Breadcrumbs, BreadcrumbItem} from '@astryxdesign/core/Breadcrumbs';
 import {Button} from '@astryxdesign/core/Button';
 import {Heading} from '@astryxdesign/core/Heading';
 import {HStack} from '@astryxdesign/core/HStack';
@@ -10,8 +9,7 @@ import {VStack} from '@astryxdesign/core/VStack';
 import {noReplyReason} from './lib/archive.js';
 import {count, formatDays, formatMoment} from './lib/format.js';
 import {conversation, goneText, highlightAuthor, mainChange, turnsText} from './lib/highlights.js';
-import {BRANCH_HREF, highlightHref, promptHref} from './lib/route.js';
-import {Changes, Diff, Fold, Message, Panel, PromptRefs, Signals, TurnTokens} from './parts.jsx';
+import {Changes, Diff, Fold, Message, Panel, Path, PromptRefs, Signals, TurnTokens} from './parts.jsx';
 
 // Several messages share this page, so each shows less at first than on its own page.
 const MESSAGE_LIMIT = 1500;
@@ -94,7 +92,7 @@ function Exchange({turn, skipped}) {
         from="prompt"
         level={3}
         limit={MESSAGE_LIMIT}
-        title={<Link type="inherit" color="primary" hasUnderline href={promptHref(turn.id)}>Prompt {turn.number}</Link>}
+        title={<Link type="inherit" color="primary" hasUnderline href={turn.href}>Prompt {turn.number}</Link>}
         text={turn.prompt}
         missing="This prompt had no text."
       >
@@ -135,13 +133,10 @@ export function HighlightPage({archive, highlight, isOldLink, onStep}) {
     <VStack gap={6}>
       <VStack gap={3}>
         <HStack gap={3} align="center" justify="between" wrap="wrap">
-          <Breadcrumbs label="Path">
-            <BreadcrumbItem href={BRANCH_HREF}>{branch.name}</BreadcrumbItem>
-            <BreadcrumbItem isCurrent>{`Highlight ${highlight.number}`}</BreadcrumbItem>
-          </Breadcrumbs>
+          <Path repo={archive.repo} branch={{name: branch.name, href: archive.href}}>{`Highlight ${highlight.number}`}</Path>
           <HStack gap={2}>
-            {previous ? <Button size="sm" label="Previous highlight" href={highlightHref(previous.id)} onClick={onStep}>Previous</Button> : null}
-            {next ? <Button size="sm" label="Next highlight" href={highlightHref(next.id)} onClick={onStep}>Next</Button> : null}
+            {previous ? <Button size="sm" label="Previous highlight" href={previous.href} onClick={onStep}>Previous</Button> : null}
+            {next ? <Button size="sm" label="Next highlight" href={next.href} onClick={onStep}>Next</Button> : null}
           </HStack>
         </HStack>
         <HStack gap={3} align="center" wrap="wrap">

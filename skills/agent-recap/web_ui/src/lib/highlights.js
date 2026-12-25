@@ -18,6 +18,7 @@ export const turnRefs = (turns) => {
     const [first, last] = [byIndex.get(from), byIndex.get(to)];
     return {
       id: first.id,
+      href: first.href,
       text: first === last ? String(first.number) : `${first.number}–${last.number}`,
       name: first === last ? `Prompt ${first.number}` : `Prompts ${first.number}–${last.number}, opens prompt ${first.number}`,
     };

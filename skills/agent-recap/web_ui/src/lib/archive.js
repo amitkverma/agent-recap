@@ -1,5 +1,6 @@
 import {formatDay} from './format.js';
 import {buildWriting} from './highlights.js';
+import {branchHref, eventHref, highlightHref, promptHref} from './route.js';
 
 export const DATA_VERSION = 2;
 
@@ -41,10 +42,11 @@ function turnsBefore(turns, at) {
   return turns.filter((turn) => time(turn.started_at) < moment).length;
 }
 
-/** Page data in, everything the pages show out. */
-export function buildArchive(data) {
+/** Page data in, everything the pages show out. `id` is what the links call this branch. */
+export function buildArchive(data, id = data.branch.name) {
   const turns = (data.turns || []).map((turn, index) => ({
     ...turn,
+    href: promptHref(id, turn.id),
     index,
     number: turn.number ?? index + 1,
     files: turn.files || [],
@@ -55,6 +57,7 @@ export function buildArchive(data) {
     const linked = new Set(commit.turns || []);
     return {
       ...commit,
+      href: eventHref(id, `commit/${commit.hash}`),
       files: commit.files || [],
       slot: turnsBefore(turns, commit.at),
       turns: turns.filter((turn) => linked.has(turn.id)),
@@ -71,6 +74,7 @@ export function buildArchive(data) {
 
   const written = buildWriting(data, turnById);
   for (const highlight of written.highlights) {
+    highlight.href = highlightHref(id, highlight.id);
     for (const turn of highlight.turns) turn.highlight = highlight;
   }
 
@@ -86,9 +90,11 @@ export function buildArchive(data) {
   const events = [
     ...commits.map((commit) => ({kind: 'commit', key: `commit/${commit.hash}`, at: commit.at, slot: commit.slot, commit})),
     ...outside.map((change) => ({kind: 'outside', key: `outside/${change.id}`, at: change.to || change.from, slot: change.slot, change})),
-  ];
+  ].map((event) => ({...event, href: eventHref(id, event.key)}));
 
   return {
+    id,
+    href: branchHref(id),
     branch: data.branch,
     repo: data.repo?.name || '',
     generatedAt: data.generated_at,
@@ -139,6 +145,7 @@ const CREDITS = {
 export const creditText = (credit) => CREDITS[credit] || '';
 
 const OMITTED = {
+  missing: 'Git does not have the contents of this file on this machine.',
   binary: 'This is a binary file, so there are no lines to show.',
   // Small files are left out too when the prompt's whole change is too big.
   large: 'Left out because this file, or the whole change, is too large to show.',

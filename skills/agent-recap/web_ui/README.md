@@ -1,6 +1,6 @@
 # The recap page
 
-A React and Astryx app that shows how a branch came to be: its commits, the prompts behind them and what each one changed. The built page is checked in at `../page/`, so people who use the skill don't need Node.
+A React and Astryx app that shows a repo's recent branches on a timeline and how each one came to be: its commits, the prompts behind them and what each one changed. The built page is checked in at `../page/`, so people who use the skill don't need Node.
 
 ## Work on it
 
@@ -11,24 +11,41 @@ npm test         # Node's built-in runner
 npm run build    # writes ../page/, which must be committed
 ```
 
-`npm run dev` shows `src/sample-data.json` unless there is a `public/data.json`, which git ignores and the build leaves out. The built page has no sample: it reads only `./data.json`, which the recap server provides.
+`npm run dev` shows invented data from `src/sample-repo.js` and `src/sample-data.json`. To develop against a real recap, save the server's answers as `public/repo.json` and `public/branch.json`; git ignores that folder and the build leaves it out. The built page has no sample.
+
+Add `?sample=` to the address to see the repo page in another state: `many` (150 branches), `one`, `only-main`, `empty`, `no-main`, `unrecorded`, `shallow`, `loading` or `error`.
 
 ## Data
 
-The page reads version 2 of the recap data, written by `../recap/pagedata.py`. Any other version gets a message instead of a page. `summary`, `intent` and `highlights` are optional; `src/lib/highlights.js` ties them to the prompts and says when they are missing or behind. The sample shows a summary that is behind, highlights with prompts that aren't next to each other, a main change left out, one whose prompt is gone, text the user changed, and a summary the user changed that later prompts have passed by, and every prompt state: stopped by the user, ended early, recovered, shared, unfinished, no commit found, not fully recorded, merges, and files left out.
+The page asks the recap server for two things, and keeps each answer until a reload:
+
+- `./repo.json?days=N`: version 1 of the repo data, from `../recap/timeline.py`.
+- `./branch.json?id=ID`: version 2 of a branch's data, from `../recap/pagedata.py`.
+
+Any other version gets a message instead of a page. A refusal comes as `{"error": "one sentence"}`, which the page shows as it is.
+
+In the branch data, `summary`, `intent` and `highlights` are optional; `src/lib/highlights.js` ties them to the prompts and says when they are missing or behind. The sample branch `feature/photo-sizes` shows a summary that is behind, highlights with prompts that aren't next to each other, a main change left out, one whose prompt is gone, text the user changed, and a summary the user changed that later prompts have passed by, and every prompt state: stopped by the user, ended early, recovered, shared, unfinished, no commit found, not fully recorded, merges, and files left out.
 
 ## Links
 
 | Link | Page |
 |---|---|
-| `#/` | The branch |
-| `#/highlight/<id>` | One highlight. The ID of a merged highlight opens the one that took it in |
-| `#/prompt/<id>` | One prompt |
-| `#/commit/<hash>`, `#/outside/<number>` | The branch, with that row open |
+| `#/` | The repo |
+| `#/branch/<id>` | A branch. The ID is its name, or `name~hash` for an earlier use of a name, percent-encoded as one part |
+| `#/branch/<id>/highlight/<id>` | One highlight. The ID of a merged highlight opens the one that took it in |
+| `#/branch/<id>/prompt/<id>` | One prompt |
+| `#/branch/<id>/commit/<hash>`, `.../outside/<number>` | The branch, with that row open |
 
 ## Keys
 
-Left and right move through the prompts, Enter opens one, Escape goes back. On a highlight's page, or with a highlight's bar focused in the timeline, they move through the highlights instead. Home and End work inside the timeline.
+Escape goes up one level: from a prompt or highlight to its branch, and from a branch to the repo.
+
+- **Repo:** in the timeline, the arrow keys move between lines and Enter opens one. Home and End work too.
+- **Branch:** left and right move through the prompts, and Enter opens one. On a highlight's page, or with a highlight's bar focused in the timeline, they move through the highlights instead. Home and End work inside the timeline.
+
+## The repo's timeline
+
+`src/lib/repo-timeline.js` works out every place in pixels, and the stylesheet draws to the same sizes. Three things are not strictly to scale: a very short branch is drawn long enough to hold its marks, points stay on the level part of a line, and marks that would touch become one.
 
 ## Rules
 

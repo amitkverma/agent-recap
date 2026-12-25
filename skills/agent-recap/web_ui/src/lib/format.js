@@ -22,9 +22,12 @@ const show = (value, options) => {
 };
 
 export const formatDay = (value) => show(value, {month: 'short', day: 'numeric'});
+export const formatMonth = (value) => show(value, new Date(value).getMonth() ? {month: 'short'} : {month: 'short', year: 'numeric'});
 export const formatClock = (value) => show(value, {hour: 'numeric', minute: '2-digit'});
 export const formatMoment = (value) =>
   show(value, {month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'});
+export const formatDate = (value) =>
+  show(value, {month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit'});
 
 export function formatRange(start, end) {
   const full = (value) => show(value, {month: 'short', day: 'numeric', year: 'numeric'});
@@ -39,4 +42,4 @@ export const formatDays = (start, end) =>
 
 export const formatNumber = (value) => (value || 0).toLocaleString('en-US');
 
-export const count = (number, noun) => `${formatNumber(number)} ${noun}${number === 1 ? '' : 's'}`;
+export const count = (number, noun) => `${formatNumber(number)} ${noun}${number === 1 ? '' : noun.endsWith('ch') ? 'es' : 's'}`;

@@ -7,7 +7,6 @@ import {Text} from '@astryxdesign/core/Text';
 import {endText, totals, whereItWent} from './lib/archive.js';
 import {count, formatDay, formatMoment} from './lib/format.js';
 import {turnsText} from './lib/highlights.js';
-import {eventHref, highlightHref, promptHref} from './lib/route.js';
 import {oneLine} from './lib/text.js';
 import {buildSlots, pointKind} from './lib/timeline.js';
 import {Changes} from './parts.jsx';
@@ -60,7 +59,7 @@ function Span({highlight, isOpen, holdsPrompt, isTabStop, onHover}) {
           id={piece ? undefined : `span-${index}`}
           className={state}
           style={{gridColumn: `${run.from + 1} / ${run.to + 2}`}}
-          href={highlightHref(highlight.id)}
+          href={highlight.href}
           data-highlight={index}
           aria-label={piece ? undefined : text}
           aria-hidden={piece ? true : undefined}
@@ -92,7 +91,7 @@ function Mark({kind, events, onHover, onReveal}) {
   return (
     <a
       className={`mark ${kind}`}
-      href={eventHref(events[0].key)}
+      href={events[0].href}
       aria-label={text}
       // Every commit is also a row on the page, so Tab need not stop at each mark.
       tabIndex={-1}
@@ -237,7 +236,7 @@ export function Timeline({archive, selected, highlight, lastHighlight, inView, i
                   <a
                     id={`point-${index}`}
                     className="point"
-                    href={promptHref(slot.turn.id)}
+                    href={slot.turn.href}
                     aria-label={cards ? undefined : describe(slot.turn)}
                     aria-current={index === selected && !highlight ? (isOpenPage ? 'page' : 'true') : undefined}
                     tabIndex={index === selected ? 0 : -1}

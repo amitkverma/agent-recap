@@ -365,7 +365,7 @@ class Saving(WritingTest):
 
     def test_branches_with_similar_names(self):
         import writing
-        names = {writing._name(b).lower() for b in ("feat/x", "feat-x", "Feat-x", "feat_x", "FEAT/X")}
+        names = {writing.file_name(b).lower() for b in ("feat/x", "feat-x", "Feat-x", "feat_x", "FEAT/X")}
         self.assertEqual(len(names), 5)
         self.git("branch", "feat-x")
         self.turn("a", 1)

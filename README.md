@@ -1,8 +1,8 @@
 # Agent Recap
 
-**See the story of a branch: what was wanted, what was decided, and the prompts behind each commit.**
+**See the story of a repo and its branches: what was wanted, what was decided, and the prompts behind each commit.**
 
-Agent Recap records your Claude Code sessions in the repos you choose. `/agent-recap` then opens a page on your own machine with a plain summary of the branch, its intent and up to seven highlights, followed by the commits, prompts, replies and code changes behind them.
+Agent Recap records your Claude Code sessions in the repos you choose. `/agent-recap` then opens a page on your own machine with a plain summary of the branch, its intent and up to seven highlights, followed by the commits, prompts, replies and code changes behind them. One level up, a timeline shows the repo's recent branches: who owns each, and whether it is merged, open or gone quiet.
 
 You need Python 3.9 or newer, git, and macOS or Linux. There is nothing else to install.
 
@@ -35,9 +35,20 @@ In Claude Code, inside your repo:
 /agent-recap
 ```
 
-The first time in each repo, it lists what turning on recording would change and asks before doing it. After that, it opens the page for the branch you are on.
+The first time in each repo, it lists what turning on recording would change and asks before doing it. After that, it opens the page for the branch you are on, or the repo page if you are on the main branch.
 
 The skill only runs when you call it. You can also ask it for another branch, to rename or pin a highlight, to start the text over, to delete recordings, or to turn recording off.
+
+### The repo page
+
+It shows the last 30 days by default. Up to 12 branches are drawn: yours and recorded ones first, then the most recently active. The rest are in a searchable list below.
+
+- **Merged:** its work is in the main branch. A squashed branch is only recognised if it was recorded; otherwise it shows as one commit on the main branch.
+- **Open:** not merged, with a commit or prompt in the last 7 days.
+- **Quiet:** not merged, with nothing for more than 7 days.
+- **Deleted:** gone from git with no sign of a merge, but its recording remains.
+
+Branches you never recorded appear too, with their commits but no prompts. It reads only what git already has on your machine and never fetches, so it says when the last fetch was. A summary appears once you have run `/agent-recap` for that branch.
 
 ### How the summary gets written
 
@@ -72,7 +83,7 @@ python3 ~/.claude/skills/agent-recap/recap <command>
 | Command | What it does |
 |---|---|
 | `on` | Shows what turning on this repo would change. Add `--yes` to do it |
-| `open` | Builds and opens the page. Takes `--branch NAME`, `--port N` and `--no-browser` |
+| `open` | Builds and opens the page. Takes `--branch NAME`, `--overview` for the whole repo, `--port N` and `--no-browser` |
 | `build` | Writes the page data and prints where it is |
 | `brief` | Prepares what the helper reads. Takes `--branch NAME`, and `--again` to start over |
 | `look P12` | Prints a prompt, its reply and its changes in full |
@@ -104,7 +115,7 @@ The page is served on `127.0.0.1`, so other machines can't open it. The program 
 
 ## Limits
 
-- **Not available yet:** a page for the whole repo, and sharing with teammates.
+- **Not available yet:** sharing with teammates.
 - **Recovered sessions can be incomplete.** They may show the wrong branch or miss changes made by shell commands, and they rely on a transcript format that Claude Code can change at any time.
 - **Your own edits during a prompt** can't be told apart from changes the agent made with shell commands.
 - **Deleting a recording doesn't delete Claude Code's transcript.** agent-recap won't copy a deleted prompt back in, but the original stays in `~/.claude/projects/` until Claude Code removes it.

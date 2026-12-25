@@ -33,7 +33,7 @@ SECRETS = re.compile(
     r"|\bgh[pousr]_[A-Za-z0-9]{30,}|\bgithub_pat_[A-Za-z0-9_]{30,}|\bglpat-[A-Za-z0-9_-]{20,}"
     r"|\b(?:AKIA|ASIA)[A-Z0-9]{16}\b|\bAIza[A-Za-z0-9_-]{35}"
     r"|\bxox[abprs]-[A-Za-z0-9-]{20,}|\b[rs]k_live_[A-Za-z0-9]{20,}"
-    r"|\beyJ[A-Za-z0-9_-]{15,}\.[A-Za-z0-9_-]{15,}\.[A-Za-z0-9_-]*",
+    r"|\beyJ[A-Za-z0-9_-]{15,8000}\.[A-Za-z0-9_-]{15,}\.[A-Za-z0-9_-]*",
     re.S,
 )
 # Every match holds one of these. Looking for them first is far cheaper, and a
@@ -313,10 +313,13 @@ class Store:
         record["last"] = os.urandom(8).hex()
         write_private(self.path("deleted.json"), json.dumps(record))
 
-    def delete_branch(self, branch):
-        """Drop every Turn that was ever on `branch`. Returns how many went."""
+    def delete_branch(self, branch, holds=None, text=None):
+        """Drop every Turn that was ever on `branch`. Returns how many went. `holds`
+        limits it to what began at a time it accepts, and `text` names the text to
+        drop if that isn't the branch's own."""
         def was_on(item):
-            return branch in (item.get("branch"), *(item.get("branches") or ()))
+            return branch in (item.get("branch"), *(item.get("branches") or ())) and (
+                holds is None or holds(item.get("started_at") or item.get("from")))
 
         with self.lock():
             self._forget_work()     # the snapshots can hold the same code
@@ -338,7 +341,7 @@ class Store:
             rest = [c for c in self.outside() if not was_on(c)]
             write_private(self.path("outside.jsonl"), "".join(json.dumps(c) + "\n" for c in rest))
             shutil.rmtree(self.path("page"), ignore_errors=True)
-            self._delete_writing(branch, ids)
+            self._delete_writing(text or branch, ids)
         return len(ids)
 
     def _delete_writing(self, branch, turn_ids):

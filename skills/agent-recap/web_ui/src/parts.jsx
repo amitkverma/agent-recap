@@ -1,4 +1,5 @@
 import {useMemo, useState} from 'react';
+import {Breadcrumbs, BreadcrumbItem} from '@astryxdesign/core/Breadcrumbs';
 import {Button} from '@astryxdesign/core/Button';
 import {Collapsible} from '@astryxdesign/core/Collapsible';
 import {Heading} from '@astryxdesign/core/Heading';
@@ -12,7 +13,7 @@ import {creditText, endText, labelName, missingDiffReason} from './lib/archive.j
 import {parseDiff} from './lib/diff.js';
 import {count, formatMoment, formatNumber} from './lib/format.js';
 import {turnRefs} from './lib/highlights.js';
-import {promptHref} from './lib/route.js';
+import {REPO_HREF} from './lib/route.js';
 import {oneLine, parseText} from './lib/text.js';
 
 const LONG_DIFF = 400;
@@ -23,6 +24,29 @@ export function Changes({added, removed}) {
     <span className="changes">
       <span className="added">+{formatNumber(added)}</span> <span className="removed">−{formatNumber(removed)}</span>
     </span>
+  );
+}
+
+/** The way back up: the repo, then the branch, then the page itself. */
+export function Path({repo, branch, children}) {
+  return (
+    <Breadcrumbs label="Path" className="path">
+      <BreadcrumbItem href={REPO_HREF}>{repo || 'All branches'}</BreadcrumbItem>
+      {branch ? <BreadcrumbItem href={branch.href}>{branch.name}</BreadcrumbItem> : null}
+      <BreadcrumbItem isCurrent>{children}</BreadcrumbItem>
+    </Breadcrumbs>
+  );
+}
+
+/** A page with something to say instead of something to show. */
+export function Notice({title, detail, path, children}) {
+  return (
+    <VStack gap={3} maxWidth="60ch">
+      {path}
+      <Heading level={1} id="page-title" tabIndex={-1} className="written">{title}</Heading>
+      <Text color="secondary" display="block" className="written">{detail}</Text>
+      {children}
+    </VStack>
   );
 }
 
@@ -164,7 +188,7 @@ export function PromptRefs({turns}) {
       {turnRefs(turns).map((ref, index) => (
         <span key={ref.id}>
           {index ? ', ' : ''}
-          <Link type="inherit" hasUnderline href={promptHref(ref.id)} label={ref.name}>{turns.length === 1 ? ref.name : ref.text}</Link>
+          <Link type="inherit" hasUnderline href={ref.href} label={ref.name}>{turns.length === 1 ? ref.name : ref.text}</Link>
         </span>
       ))}
     </span>
@@ -206,7 +230,7 @@ export function PromptLinks({turns}) {
       {turns.map((turn) => (
         <li key={turn.id}>
           <VStack gap={1} paddingBlock={2}>
-            <Link href={promptHref(turn.id)} isStandalone>
+            <Link href={turn.href} isStandalone>
               <span className="clamp">{oneLine(turn.prompt) || 'Empty prompt'}</span>
             </Link>
             <HStack gap={2} align="center" wrap="wrap">

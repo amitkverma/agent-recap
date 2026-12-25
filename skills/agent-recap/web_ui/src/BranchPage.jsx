@@ -8,6 +8,7 @@ import {VStack} from '@astryxdesign/core/VStack';
 import {noCommitFilesReason, noCommitsReason, noPromptsNotice, periodText, totals} from './lib/archive.js';
 import {count, formatDays, formatMoment, formatNumber, formatRange} from './lib/format.js';
 import {authorText, editedText, writingStatus} from './lib/highlights.js';
+import {alsoShared, commitsText, ownPromptsText, sharedFacts, sharedNote} from './lib/shared.js';
 import {Changes, FileList, Fold, Panel, Path, PromptLinks, PromptRefs, Signals} from './parts.jsx';
 
 const OVERVIEW_LIMIT = 8;
@@ -127,6 +128,15 @@ function Story({archive, open, onToggle}) {
 
 /** Who wrote the text and how much of the branch it covers. */
 function WritingNote({archive, status}) {
+  if (status.state === 'shared') {
+    const own = ownPromptsText(archive);
+    return (
+      <VStack gap={1}>
+        <Text type="supporting" display="block" className="written">{sharedNote(archive)}</Text>
+        {own ? <Text type="supporting" display="block" className="written">{own}</Text> : null}
+      </VStack>
+    );
+  }
   return (
     <VStack gap={1}>
       {status.state === 'current' ? null : (
@@ -144,14 +154,16 @@ function WritingNote({archive, status}) {
   );
 }
 
-function Intent({items}) {
+function Intent({items, isShared}) {
   return (
     <Panel title="Intent">
       <ul className="overview">
         {items.map((item, index) => (
           <li key={index}>
             <Text>{item.text}</Text>{' '}
-            <Text type="supporting">{item.turns.length ? <PromptRefs turns={item.turns} /> : 'Its prompts are no longer on this page'}</Text>
+            {isShared ? null : (
+              <Text type="supporting">{item.turns.length ? <PromptRefs turns={item.turns} /> : 'Its prompts are no longer on this page'}</Text>
+            )}
           </li>
         ))}
       </ul>
@@ -159,7 +171,7 @@ function Intent({items}) {
   );
 }
 
-function Highlights({highlights}) {
+function Highlights({highlights, isShared}) {
   return (
     <Panel title="Highlights">
       {highlights.length ? (
@@ -175,17 +187,21 @@ function Highlights({highlights}) {
                   {highlight.pinned ? <Token size="sm" color="gray" label="Pinned by the user" /> : null}
                 </HStack>
                 {highlight.reason ? <Text display="block">{highlight.reason}</Text> : null}
-                <Text type="supporting" display="block">
-                  <PromptRefs turns={highlight.turns} />
-                  {` · ${formatDays(highlight.turns[0].started_at, highlight.turns.at(-1).started_at)}`}
-                  {highlight.edited.length ? ` · ${editedText(highlight)}` : ''}
-                </Text>
+                {isShared ? (
+                  <Text type="supporting" display="block">{[...sharedFacts(highlight), commitsText(highlight)].join(' · ')}</Text>
+                ) : (
+                  <Text type="supporting" display="block">
+                    <PromptRefs turns={highlight.turns} />
+                    {` · ${formatDays(highlight.turns[0].started_at, highlight.turns.at(-1).started_at)}`}
+                    {highlight.edited.length ? ` · ${editedText(highlight)}` : ''}
+                  </Text>
+                )}
                 <Signals signals={highlight.signals} />
               </VStack>
             </li>
           ))}
         </ol>
-      ) : <Text color="secondary" display="block">There are no highlights to show for these prompts.</Text>}
+      ) : <Text color="secondary" display="block">{isShared ? 'No highlights were shared.' : 'There are no highlights to show for these prompts.'}</Text>}
     </Panel>
   );
 }
@@ -227,7 +243,7 @@ function Commits({archive, open, onToggle}) {
 }
 
 export function BranchPage({archive, open, onToggle, onReveal, missingTarget}) {
-  const {branch, commits, counts, summary, intent, highlights} = archive;
+  const {branch, commits, counts, summary, intent, highlights, isShared} = archive;
   const notice = noPromptsNotice(archive);
   const status = writingStatus(archive);
   const isWritten = Boolean(status) && status.state !== 'none';
@@ -238,6 +254,7 @@ export function BranchPage({archive, open, onToggle, onReveal, missingTarget}) {
   ].filter(Boolean);
   const stats = counts.commits || counts.prompts ? <Stats counts={counts} /> : null;
   const titles = !summary && commits.length ? <CommitTitles commits={commits} onReveal={onReveal} /> : null;
+  const also = alsoShared(archive);
   const recovered = branch.recovered && !notice ? (
     <Banner status="info" title="Some sessions were recovered afterwards" description="They come from Claude Code's own logs and may be incomplete." />
   ) : null;
@@ -247,6 +264,7 @@ export function BranchPage({archive, open, onToggle, onReveal, missingTarget}) {
       <Path repo={archive.repo}>Branch</Path>
       <Heading level={1} id="page-title" tabIndex={-1} className="branch-name">{branch.name}</Heading>
       <Text color="secondary" display="block">{facts.join(' · ')}</Text>
+      {also ? <Text type="supporting" display="block" className="written">{also}</Text> : null}
     </VStack>
   );
   const missing = missingTarget ? (
@@ -279,10 +297,10 @@ export function BranchPage({archive, open, onToggle, onReveal, missingTarget}) {
             {summary ? <Text size="lg" as="p" display="block" className="written">{summary}</Text> : null}
             <WritingNote archive={archive} status={status} />
           </VStack>
-          {intent.length ? <Intent items={intent} /> : null}
+          {intent.length ? <Intent items={intent} isShared={isShared} /> : null}
           {titles}
         </VStack>
-        <Highlights highlights={highlights} />
+        <Highlights highlights={highlights} isShared={isShared} />
       </section>
       <section className="columns after">
         <VStack gap={6}>

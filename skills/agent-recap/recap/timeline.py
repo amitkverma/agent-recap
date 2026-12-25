@@ -14,12 +14,13 @@ from datetime import datetime, timezone
 
 import gitread
 import pagedata
+import sharing
 import writing
 from gitread import git
 from history import History, began
-from linker import branches_of, seconds
+from linker import branches_of, seconds, work_files
 from pagedata import debug
-from store import find_repo, hide_secrets, write_private
+from store import EMAIL, find_repo, hide_secrets, public, write_private
 
 DAY = 24 * 60 * 60
 QUIET = 7 * DAY
@@ -27,8 +28,6 @@ DRAWN = 12                      # branches on the timeline; the rest are only li
 COMMITS, POINTS, RELEASES = 500, 500, 50
 SQUASHED = 0.9                  # of a branch's changed lines, for it to count as landed
 
-# Its first part is limited, or a long title without a space takes minutes to check.
-EMAIL = re.compile(r"[\w.+-]{1,80}@[\w-]+(?:\.[\w-]+)*\.[A-Za-z]{2,}(?::[^\s'\"]+)?")
 # A pull puts the address or folder it pulled from in the merge's title.
 PULLED_FROM = re.compile(r"^(Merge (?:remote-tracking )?branch(?:es)? '.*?') of .*?(?= into \S+$|$)")
 
@@ -64,7 +63,7 @@ class _Timeline:
     def data(self):
         entries = self._entries()
         order = sorted(entries, key=lambda e: (
-            not e["current"], not e["recorded"], not e["mine"], -_last(e), e["id"]))
+            not e["current"], not e["recorded"], not e["shared"], not e["mine"], -_last(e), e["id"]))
         for at, entry in enumerate(order):
             entry["drawn"] = at < DRAWN
         shown = {entry["name"] for entry in order}
@@ -137,26 +136,35 @@ class _Timeline:
                 merged = _blank(name, False, "%s~%s" % (name, use.commit.hash[:12]))
                 entries.append(merged)
                 if use.commit.at >= self.since:
-                    self._fill(merged, self.history.commits_of(use), self.history.turns_in(name, use), "merged")
+                    self._fill(merged, self.history.commits_of(use), self.history.turns_in(name, use), "merged",
+                               shared=self.history.shared_with(name, use))
                 self._land(merged, use.commit, "merge")
-            if not fate.exists and not self.recorded.get(name):
+            shared = self.history.shared_by(name, fate)
+            if not fate.exists and not self.recorded.get(name) and not shared:
                 continue                    # known only from merges
             entries.append(entry)
             self._fill(entry, fate.commits, fate.turns, fate.status, self.history.branches[name].at
-                       if name in self.history.branches and fate.commits and fate.status == "open" else 0)
+                       if name in self.history.branches and fate.commits and fate.status == "open" else 0,
+                       shared)
             if fate.landed:
                 self._land(entry, fate.landed, fate.how)
             turns = self.history.may_have_landed(name, fate)
             if turns:
                 # An older squash matters only to a branch that is shown for another reason.
                 shown = entry["current"] or _last(entry) >= self.since
-                waiting.append((entry, fate, (name, turns, began(turns[0]) if shown else max(
+                waiting.append((entry, fate, shared, (name, turns, began(turns[0]) if shown else max(
                     self.since, began(turns[0])))))
-        landed = pagedata.search(self.history, [member for _, _, member in waiting])
-        for entry, fate, (name, turns, _) in waiting:
+            elif fate.status != "merged" and shared and not (fate.exists and self.recorded.get(name)):
+                waiting.append((entry, fate, shared, (name, [], 0)))
+        landed = pagedata.search(self.history, [member for *_, member in waiting])
+        for entry, fate, shared, (name, turns, _) in waiting:
             try:
+                there = self.history.shared_landing(name, shared)
                 if name in landed:
-                    self._squashed(entry, fate, turns, *landed[name])
+                    self._squashed(entry, fate, turns, *landed[name], shared)
+                elif there and not (fate.exists and self.recorded.get(name) and not fate.commits):
+                    self._squashed(entry, fate, turns, list({c["hash"]: c for c in there if c}.values()),
+                                   {at: {"commits": [c["hash"]]} for at, c in enumerate(there) if c}, shared)
             except (Exception, SystemExit) as fault:
                 debug(name, fault)
         return [e for e in entries if e["current"] or max(_last(e), seconds(e["merged_at"])) >= self.since]
@@ -171,10 +179,14 @@ class _Timeline:
                      started_at=_iso(min(times, default=0)), ended_at=_iso(max(times, default=0)))
         return entry
 
-    def _fill(self, entry, commits, turns, status, at=0):
+    def _fill(self, entry, commits, turns, status, at=0, shared=None):
+        said = shared and shared.text
         times = [at] + [c.at for c in commits] + [min(t, self.now) for turn in turns for t in (
             began(turn), seconds(turn.get("ended_at")))]
-        starts = [t for t in [c.authored for c in commits] + [min(began(turn), self.now) for turn in turns] if t]
+        if said and not commits and not turns:
+            times += [seconds(said["started_at"]), seconds(said["ended_at"])]
+        starts = [t for t in [c.authored for c in commits] + [min(began(turn), self.now) for turn in turns] if t] or [
+            t for t in sorted(times) if t][:1]
         last, first = max(times), min(starts, default=0)
         inside, history = {c.hash for c in commits}, self.history
         left = [parent.at for c in commits for p in c.parents if p not in inside
@@ -182,17 +194,22 @@ class _Timeline:
         if not commits and status != "merged" and entry["name"] in history.branches:
             tip = history.graph.get(history.branches[entry["name"]].tip)
             left = [tip.at] if tip else []
-        owner, others, mine = self._people(commits, bool(turns))
+        owner, others, mine = self._people(commits, bool(turns), shared and shared.by)
         text = self._text(entry["id"]) if self.recorded.get(entry["name"]) else None
         summary, highlights = writing.for_timeline(text, self.started)
         own = {turn["id"] for turn in turns}
         if entry["id"] == entry["name"] and turns:      # not those from before an earlier merge
             began_at = began(turns[0])
             highlights = [h for h in highlights if own & set(h["turns"]) or seconds(h["at"]) >= began_at]
+        shared_by = None
+        if summary is None and shared:
+            summary, highlights = sharing.for_timeline(shared)
+            shared_by = shared.by or ""
         entry.update(
             status=status if status != "open" or not last or self._fresh(last) else "quiet",
             recorded=bool(self.recorded.get(entry["name"]) if entry["id"] == entry["name"] else turns),
-            mine=mine, owner=owner, others=others, summary=_public(summary), highlights=_short(highlights),
+            shared=bool(shared), shared_by=shared_by, mine=mine, owner=owner, others=others,
+            summary=_public(summary), highlights=_short(highlights),
             points=[_iso(t) for t in sorted(c.authored for c in commits)[-POINTS:]], commits=len(commits),
             prompts=len(turns), started_at=_iso(first), ended_at=_iso(last))
         # After a rebase the branch leaves the main branch later than its work began.
@@ -204,7 +221,7 @@ class _Timeline:
     def _land(self, entry, commit, how):
         entry.update(status="merged", how=how, merge=commit.hash, merged_at=_iso(commit.at))
 
-    def _people(self, commits, recorded):
+    def _people(self, commits, recorded, sharer=None):
         """(owner, how many others, whether it is the user's). Two names with one email,
         or two emails with one name, are one person."""
         known, count, names = {}, Counter(), {}
@@ -218,6 +235,8 @@ class _Timeline:
         top = max(sorted(count), key=lambda p: (count[p], p == me, names[p]), default=None)
         if recorded and self.me["name"]:
             return _person(self.me["name"]), len(set(count) - {me}), True
+        if sharer and not count:
+            return sharer, 0, sharer == self.me["name"]
         return _person(names.get(top)), max(0, len(count) - 1), recorded or bool(top and top == me)
 
     def _text(self, branch):
@@ -226,8 +245,8 @@ class _Timeline:
 
     # squashes ---------------------------------------------------------
 
-    def _squashed(self, entry, fate, turns, commits, links):
-        """Mark a branch as merged if its recorded work is on the main branch."""
+    def _squashed(self, entry, fate, turns, commits, links, shared):
+        """Mark a branch as merged if its recorded or shared work is on the main branch."""
         own, graph, brought = fate.commits, self.history.graph, self.history.brought
         if own and fate.exists and not self._all_landed(own, commits):
             return
@@ -243,7 +262,7 @@ class _Timeline:
                                            min(seconds(c["committed"]), self.now), c["title"], False) for c in commits}
         if not (own and fate.exists):
             left = entry["from"]
-            self._fill(entry, [graph.get(h, c) for h, c in lines.items()], fate.turns, "merged")
+            self._fill(entry, [graph.get(h, c) for h, c in lines.items()], fate.turns, "merged", shared=shared)
             entry["from"] = left        # where the squash sits says nothing about it
         merge = brought.get(top["hash"], lines[top["hash"]])
         self._land(entry, merge, how if merge.hash == top["hash"] else "other")
@@ -279,8 +298,15 @@ class _Timeline:
         shown = {i: at for i, at in self.started.items() if seconds(at) >= first}
         turns = self.recorded.get(self.main, [])
         summary, highlights = writing.for_timeline(self._text(self.main) if turns else None, shown)
+        shared = self.history.shared.get(self.main)
+        shared_by = None
+        if summary is None and shared:
+            shared_by = shared.by or ""
+            summary, highlights = sharing.for_timeline(shared)
+            highlights = [h for h in highlights if seconds(h["at"]) >= first]
         line = [c for c in reversed(self.history.line) if c.at >= self.since]
         return {"id": self.main, "name": self.main, "recorded": bool(turns),
+                "shared": bool(shared), "shared_by": shared_by,
                 "prompts": sum(began(t) >= self.since for t in turns), "summary": _public(summary),
                 "highlights": _short(highlights), "total": len(line),
                 "commits": [{"hash": c.hash, "short": c.hash[:7], "title": _public(c.title), "at": _iso(c.at),
@@ -291,9 +317,9 @@ class _Timeline:
 
 def _blank(name, current, branch_id=None):
     return {"id": branch_id or name, "name": name, "status": "open", "how": None, "current": current,
-            "recorded": False, "mine": False, "drawn": False, "owner": None, "others": 0, "summary": None,
-            "highlights": [], "points": [], "commits": 0, "prompts": 0, "from": None, "started_at": None,
-            "ended_at": None, "merged_at": None, "merge": None}
+            "recorded": False, "shared": False, "shared_by": None, "mine": False, "drawn": False, "owner": None,
+            "others": 0, "summary": None, "highlights": [], "points": [], "commits": 0, "prompts": 0, "from": None,
+            "started_at": None, "ended_at": None, "merged_at": None, "merge": None}
 
 
 def _last(entry):
@@ -310,7 +336,7 @@ def _iso(at):
 def _lines(files):
     """How often each line with text was added or removed, in all the files."""
     found = Counter()
-    for file in files:
+    for file in work_files(files):
         for line in file["diff"].split("\n"):
             if line[:1] in ("+", "-") and line[1:].strip():
                 found[file["path"], line[0], line[1:].strip()] += 1
@@ -323,11 +349,7 @@ def _short(highlights):
 
 def _public(text):
     """Text without email addresses, or folders of this machine."""
-    if not text:
-        return text
-    text = EMAIL.sub("[email]", PULLED_FROM.sub(r"\1", text))
-    home = os.path.expanduser("~")
-    return text.replace(home, "~") if len(home) > 1 else text
+    return public(PULLED_FROM.sub(r"\1", text)) if text else text
 
 
 def _person(name):

@@ -26,6 +26,8 @@ Any other version gets a message instead of a page. A refusal comes as `{"error"
 
 In the branch data, `summary`, `intent` and `highlights` are optional; `src/lib/highlights.js` ties them to the prompts and says when they are missing or behind. The sample branch `feature/photo-sizes` shows a summary that is behind, highlights with prompts that aren't next to each other, a main change left out, one whose prompt is gone, text the user changed, and a summary the user changed that later prompts have passed by, and every prompt state: stopped by the user, ended early, recovered, shared, unfinished, no commit found, not fully recorded, merges, and files left out.
 
+A teammate's branch has no recording here. When they committed a shared file, `branch.shared.used` is true and the text comes from that file: `src/lib/shared.js` words where it came from, and the highlights have no prompts. The sample branch `feature/map-view` is one.
+
 ## Links
 
 | Link | Page |
@@ -41,7 +43,7 @@ In the branch data, `summary`, `intent` and `highlights` are optional; `src/lib/
 Escape goes up one level: from a prompt or highlight to its branch, and from a branch to the repo.
 
 - **Repo:** in the timeline, the arrow keys move between lines and Enter opens one. Home and End work too.
-- **Branch:** left and right move through the prompts, and Enter opens one. On a highlight's page, or with a highlight's bar focused in the timeline, they move through the highlights instead. Home and End work inside the timeline.
+- **Branch:** left and right move through the prompts, and Enter opens one. On a highlight's page, on a branch that has only shared highlights, or with a highlight's bar focused in the timeline, they move through the highlights instead. Home and End work inside the timeline.
 
 ## The repo's timeline
 
@@ -50,6 +52,7 @@ Escape goes up one level: from a prompt or highlight to its branch, and from a b
 ## Rules
 
 - Prompts, replies and diffs are untrusted. `src/lib/text.js` allows code, bold and headings; everything else is shown as typed.
+- A shared file was written by someone else. It is shown as plain text with no formatting, with who shared it, and never as something the user recorded or something that was checked.
 - The page makes no request except for its own files, and has no inline scripts. The server's Content-Security-Policy enforces both.
 - Text the agent wrote, and the `corrected` signal, are its reading. The page says so wherever it shows them next to recorded facts.
 - What the page shows is worked out in `src/lib/`, which has no React in it and is tested.

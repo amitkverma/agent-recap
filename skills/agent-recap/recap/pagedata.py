@@ -7,10 +7,11 @@ import sys
 from datetime import datetime, timedelta, timezone
 
 import gitread
+import sharing
 import writing
 from gitread import git
 from history import History, main_line, split_line
-from linker import branches_of, link, seconds
+from linker import branches_of, link, seconds, work_files
 from snapshot import is_secret
 from store import find_repo, hide_secrets, write_private
 
@@ -59,7 +60,7 @@ def build(store, cwd, branch=None):
     for _, turn in recorded:
         if turn["id"] not in own and seconds(turn.get("started_at")) <= last:
             patch = store.patch(turn["id"])
-            if any(f["path"] in paths or f.get("old_path") in paths for f in patch["files"]):
+            if any(f["path"] in paths or f.get("old_path") in paths for f in work_files(patch["files"])):
                 patches[turn["id"]] = patch
                 others.append(turn)
     session_of = {turn["id"]: session["id"] for session, turn in recorded}
@@ -82,18 +83,26 @@ def build(store, cwd, branch=None):
         t for turn in turns for t in (turn["started_at"], turn["ended_at"]) if t]
     with store.lock():
         text = writing.stored(store, view.label)
+    page = writing.for_page(text, turns)
+    used = bool(view.shared) and page["writing"]["state"] == "none"
+    if used:
+        page = {**page, **sharing.for_page(view.shared, view.commits),
+                "writing": {**page["writing"], "state": "shared"}}
+        times = times or [t for t in (view.shared.text["started_at"], view.shared.text["ended_at"]) if t]
     data = {
         "version": 2,
         "generated_at": _utc(datetime.now(timezone.utc)),
         "repo": {"name": store.name},
         "branch": {"id": view.label, "name": view.name or view.label, "base": view.base,
-                   "owner": _owner(cwd, view.commits, view.recorded),
+                   "owner": view.shared.by if view.shared and not view.commits and not view.recorded and view.base
+                   else _owner(cwd, view.commits, view.recorded),
+                   "shared": sharing.about(view.shared, used),
                    "recorded": view.recorded or bool(turns),
                    "recovered": any(turn["source"] == "recovered" for turn in turns),
                    "since": _utc(datetime.fromtimestamp(view.since, timezone.utc)) if view.since else None,
                    "started_at": min(times, key=seconds, default=None),
                    "ended_at": max(times, key=seconds, default=None)},
-        **writing.for_page(text, turns),
+        **page,
         "commits": commits, "turns": turns, "outside": outside,
     }
     path = store.path("page", writing.file_name(view.label) + ".json")
@@ -122,9 +131,16 @@ def check(store, cwd, branch):
         return branch
     name = _own_name(cwd, branch)
     if not gitread.tip(cwd, branch) and branch != gitread.current_branch(cwd) and not any(
-            name in branches_of(turn) for _, turn in recorded_turns(store.sessions())):
+            name in branches_of(turn) for _, turn in recorded_turns(store.sessions())) and not _shared(cwd, name):
         raise NoBranch(branch)
     return name
+
+
+def _shared(cwd, name, tip=None):
+    """The shared file about a branch, wherever it is."""
+    main = gitread.main_branch(cwd)
+    return sharing.read(cwd, {name}, {name: tip}, [gitread.tip(cwd, ref) for ref in gitread.main_refs(cwd, main)],
+                        gitread.current_branch(cwd)).get(name)
 
 
 def on_main(cwd, name):
@@ -155,7 +171,7 @@ class _View:
         self.label = self.name
         self.since = 0              # the start of the period shown, or 0 for all of it
         self.window = None          # (after, until): the times it is about, for NAME~HASH
-        self.commits = []
+        self.commits, self.shared = [], None
         main = self.base = gitread.main_branch(cwd)
         if branch and MERGED_ID.fullmatch(branch):
             history, self.name, use = find_merge(store, cwd, branch)
@@ -163,13 +179,15 @@ class _View:
             self.turns = history.turns_in(self.name, use)
             self.recorded = bool(self.turns)
             self.commits = _log(cwd, use.parent, "^%s^1" % use.commit.hash)
+            self.shared = history.shared_with(self.name, use)
             return
         tip = gitread.tip(cwd, self.name) if self.name else gitread.head(cwd)
         if tip and self.name:
             self.name = self.label = _own_name(cwd, self.name)
         self.turns = [t for t in turns if self.name and self.name in branches_of(t)]
         self.recorded = bool(self.turns)
-        if self.name and not tip and self.name != current and not self.turns:
+        if self.name and not tip and self.name != current and not self.turns \
+                and not (main and _shared(cwd, self.name)):
             raise NoBranch(self.name)
 
         is_main = on_main(cwd, self.name)
@@ -177,6 +195,7 @@ class _View:
             self.base = None
             if tip:
                 self._recent(cwd, main, tip, is_main)
+                self.shared = _shared(cwd, self.name, tip) if self.name else None
         elif self.name:
             self._judged(cwd, turns, store)
         elif tip:
@@ -204,6 +223,10 @@ class _View:
         fate = history.judge(self.name)
         looked = history.may_have_landed(self.name, fate) if not (fate.exists and fate.commits) else ()
         landed = search(history, [(self.name, looked, _first(looked))]).get(self.name) if looked else None
+        self.shared = history.shared_by(self.name, fate)
+        if not landed and fate.status != "merged" and not (fate.exists and (fate.commits or self.recorded)):
+            found = [c for c in history.shared_landing(self.name, self.shared) if c]
+            landed = found and [sorted({c["hash"]: c for c in found}.values(), key=lambda c: seconds(c["committed"]))]
         if landed:                  # read again, because the search saw only the recorded files
             self.commits = _log(cwd, hashes=[c["hash"] for c in landed[0]])
         elif fate.what:
@@ -241,7 +264,7 @@ def search(history, members):
     for name, turns, since in members:
         try:
             patches = {turn["id"]: history.patch_of(turn["id"]) for turn in turns}
-            paths = {p for patch in patches.values() for f in patch["files"]
+            paths = {p for patch in patches.values() for f in work_files(patch["files"])
                      for p in (f["path"], f.get("old_path")) if p}
         except Exception as fault:
             debug(name, fault)

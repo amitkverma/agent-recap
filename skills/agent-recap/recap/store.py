@@ -12,6 +12,7 @@
             page/                  generated page data
             writing/<branch>.json  the summary, intent and highlights of a branch
             briefs/                what a helper agent reads before writing them
+            share/<code>.json      a file the user may still agree to share
 
 Everything is created readable by the user alone, and known key patterns are
 hidden before any text is written.
@@ -43,6 +44,8 @@ HINTS = ("PRIVATE KEY", "sk-", "ghp_", "gho_", "ghu_", "ghs_", "ghr_", "github_p
 KEY_END = re.compile(r"-----END [A-Z ]*PRIVATE KEY(?: BLOCK)?-----")
 KEY_LINE = re.compile(r"[+\- ]?[ \t]*[\"']?[A-Za-z0-9+/=\\]*\r?")      # as it is, or in a diff
 HIDDEN = "[hidden]"
+# Its first part is limited, or a long title without a space takes minutes to check.
+EMAIL = re.compile(r"[\w.+-]{1,80}@[\w-]+(?:\.[\w-]+)*\.[A-Za-z]{2,}(?::[^\s'\"]+)?")
 DAMAGED = ".damaged-"       # then hex: ends the name of a branch's text that was moved aside
 SAFE_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}")
 
@@ -60,6 +63,13 @@ def hide_secrets(value):
     if isinstance(value, dict):
         return {hide_secrets(key): hide_secrets(item) for key, item in value.items()}
     return value
+
+
+def public(text):
+    """`text` without email addresses, or this user's home folder."""
+    home_folder = os.path.expanduser("~")
+    text = EMAIL.sub("[email]", text)
+    return text.replace(home_folder, "~") if len(home_folder) > 1 else text
 
 
 def _hide_tails(text):
@@ -340,7 +350,8 @@ class Store:
                     os.unlink(self.path("sessions", safe_id(session["id"]) + ".json"))
             rest = [c for c in self.outside() if not was_on(c)]
             write_private(self.path("outside.jsonl"), "".join(json.dumps(c) + "\n" for c in rest))
-            shutil.rmtree(self.path("page"), ignore_errors=True)
+            for made in ("page", "share"):
+                shutil.rmtree(self.path(made), ignore_errors=True)
             self._delete_writing(text or branch, ids)
         return len(ids)
 

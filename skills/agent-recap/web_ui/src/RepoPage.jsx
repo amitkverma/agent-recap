@@ -87,7 +87,7 @@ function BranchList({repo, list, onList}) {
         ) : null}
       </HStack>
       <Text type="supporting" display="block" role="status">
-        {isFiltered ? `${formatNumber(found.length)} of ${count(branches.length, 'branch')}` : `${countsText(repo)}.${branches.length > 1 ? ' Yours and recorded ones come first.' : ''}`}
+        {isFiltered ? `${formatNumber(found.length)} of ${count(branches.length, 'branch')}` : `${countsText(repo)}.${branches.length > 1 ? (branches.some((branch) => branch.shared) ? ' Yours, recorded and shared ones come first.' : ' Yours and recorded ones come first.') : ''}`}
       </Text>
       {found.length ? (
         <ul className="rows plain">

@@ -1,5 +1,6 @@
 import {count, formatDate, formatDay, formatNumber} from './format.js';
 import {branchHref, highlightHref} from './route.js';
+import {sourceText} from './shared.js';
 
 export const REPO_VERSION = 1;
 export const PERIODS = [7, 30, 90, 365];
@@ -63,18 +64,35 @@ function statusText(branch, now) {
   return branch.status === 'deleted' ? 'Deleted, no merge found' : statusName(branch.status);
 }
 
-const recordedText = ({recorded, prompts}) => {
-  if (!recorded) return 'Not recorded';
-  return prompts ? `Recorded, ${count(prompts, 'prompt')}` : 'Recorded';
+/**
+ * Whose words the summary and highlights are: null when they were written here, otherwise what
+ * `sourceText` takes. Never the owner, who may be someone else.
+ */
+const authorOf = ({recorded, shared, shared_by: name}) =>
+  (name === undefined && (recorded || !shared) ? null : name);
+
+/** "Highlights", or "Highlights shared by Asha". */
+const attributed = (noun, author) => (author === null ? noun : `${noun} ${sourceText(author)}`);
+
+const listHighlights = (item, author) => item.highlights.length > 0
+  && `${attributed('Highlights', author)}: ${item.highlights.map((highlight) => highlight.title).join('; ')}`;
+
+const recordedText = (branch) => {
+  const {recorded, prompts, shared, summary} = branch;
+  const author = authorOf(branch);
+  if (!recorded && author !== null) return sourceText(author).replace(/^./, (letter) => letter.toUpperCase());
+  const own = !recorded ? 'Not recorded' : prompts ? `Recorded, ${count(prompts, 'prompt')}` : 'Recorded';
+  return [own, author === null ? shared && 'Also shared' : attributed(summary ? 'Summary' : 'Highlights', author)].filter(Boolean).join(' · ');
 };
 
 const plain = (text) => String(text ?? '').toLowerCase();
 
-const numbered = (highlights, branch) => (highlights || []).map((highlight, index) => ({
+const numbered = (branch) => (branch.highlights || []).map((highlight, index) => ({
   ...highlight,
+  author: authorOf(branch),
   // As on the branch's own page.
   number: highlight.number ?? index + 1,
-  href: highlightHref(branch, highlight.id),
+  href: highlightHref(branch.id, highlight.id),
 }));
 
 const isAfter = (later, earlier) => time(later.started_at) >= time(earlier.merged_at || earlier.ended_at);
@@ -96,7 +114,7 @@ export function buildRepo(data) {
     index,
     href: branchHref(branch.id),
     points: branch.points || [],
-    highlights: numbered(branch.highlights, branch.id),
+    highlights: numbered(branch),
     ownerText: ownerText(branch),
     statusText: statusText(branch, now),
     // Where there is little room.
@@ -113,7 +131,7 @@ export function buildRepo(data) {
     href: branchHref(data.main.id),
     commits: data.main.commits || [],
     // These cover main's own 30 days, whatever the period.
-    highlights: numbered(data.main.highlights, data.main.id).filter((highlight) => time(highlight.at) >= time(data.since)),
+    highlights: numbered(data.main).filter((highlight) => time(highlight.at) >= time(data.since)),
   };
   return {
     name: data.repo?.name || 'This repo',
@@ -156,7 +174,7 @@ export function repoNotices({recorded, main, branches, days, releases}) {
     notices.push({
       kind: 'unrecorded',
       title: recorded === false ? 'Nothing here has been recorded yet' : `Nothing was recorded in ${lastPeriod(days)}`,
-      detail: 'This is what git knows. Run /agent-recap in Claude Code to record the prompts behind new work.',
+      detail: `This is what git knows${branches.some((branch) => branch.shared) ? ' and what shared files say' : ''}. Run /agent-recap in Claude Code to record the prompts behind new work.`,
     });
   }
   return notices;
@@ -205,7 +223,7 @@ export function describeBranch(branch) {
     branch.status !== 'merged' && branch.status !== 'quiet' && branch.activeText,
     count(branch.commits || 0, 'commit'),
     branch.recordedText,
-    branch.highlights.length && `Highlights: ${branch.highlights.map((highlight) => highlight.title).join('; ')}`,
+    listHighlights(branch, authorOf(branch)),
   ].filter(Boolean).join(' · ');
 }
 
@@ -226,7 +244,7 @@ export function describeMain(main) {
     `${mainText(main)} in this period`,
     main.prompts > 0 && recordedText({recorded: true, prompts: main.prompts}),
     total > main.commits.length && `The newest ${formatNumber(main.commits.length)} are marked`,
-    main.highlights.length && `Highlights: ${main.highlights.map((highlight) => highlight.title).join('; ')}`,
+    listHighlights(main, authorOf(main)),
   ].filter(Boolean).join(' · ');
 }
 
@@ -238,7 +256,7 @@ export function describeMark(kind, items, direct = []) {
   const when = daysOf([...items, ...direct].map((item) => item.at));
   if (kind === 'highlight') {
     const name = items.length === 1 ? `Highlight ${items[0].number}` : count(items.length, 'highlight');
-    return [name, listed(items.map((item) => item.title)), when].filter(Boolean).join(' · ');
+    return [attributed(name, items[0].author), listed(items.map((item) => item.title)), when].filter(Boolean).join(' · ');
   }
   if (kind === 'merge') {
     const name = items.length === 1 ? 'Merged' : count(items.length, 'merge');

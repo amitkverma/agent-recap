@@ -76,6 +76,8 @@ export function buildArchive(data, id = data.branch.name) {
   for (const highlight of written.highlights) {
     highlight.href = highlightHref(id, highlight.id);
     for (const turn of highlight.turns) turn.highlight = highlight;
+    // A shared highlight names the commits found in this clone. One may be on another branch's page.
+    if (highlight.hashes) highlight.commits = highlight.hashes.map((hash) => commitByHash.get(hash) || {hash, short: hash.slice(0, 7)});
   }
 
   // `to` is when the next prompt's hook noticed the change, just after that prompt
@@ -96,6 +98,7 @@ export function buildArchive(data, id = data.branch.name) {
     id,
     href: branchHref(id),
     branch: data.branch,
+    isShared: Boolean(data.branch.shared?.used),
     repo: data.repo?.name || '',
     generatedAt: data.generated_at,
     commits,
@@ -210,8 +213,9 @@ export function periodText({branch, generatedAt}) {
 }
 
 /** What to say when there are no prompts to show, or null when there are some. */
-export function noPromptsNotice({branch, turns, commits}) {
-  if (turns.length) return null;
+export function noPromptsNotice({branch, turns, commits, isShared}) {
+  // Shared text says itself that its prompts weren't shared.
+  if (turns.length || isShared) return null;
   const rest = commits.length ? 'Only its commits are shown.' : '';
   if (branch.since && !commits.length) return {title: 'No commits or recorded prompts in this period', detail: 'Older work is not shown.'};
   if (branch.since && branch.recorded) return {title: 'No recorded prompts in this period', detail: `${rest} Older prompts are not shown.`};

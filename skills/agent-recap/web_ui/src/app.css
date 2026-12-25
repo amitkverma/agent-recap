@@ -418,6 +418,27 @@ html {
 
 .timeline:has(.date.row-1) { --date-rows: 2; }
 
+/* Shared highlights came without prompts, so they stand side by side with a date under each. */
+.strip .track {
+  grid-template-columns: repeat(var(--turns), minmax(132px, 1fr));
+  margin: 0;
+  list-style: none;
+}
+
+.strip .span {
+  display: block;
+}
+
+.strip .span::after {
+  content: none;
+}
+
+.strip-date {
+  padding-inline-start: var(--spacing-1);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm);
+}
+
 /* The line the points sit on */
 .points .slot:not(.end)::before {
   content: '';

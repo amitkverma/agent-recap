@@ -16,9 +16,9 @@ function branch(name, {status = 'open', from, at = [], merged = null, how = null
   const times = [...at, ...highlights.map(([, days]) => days)];
   return {
     id: name, name, status, how,
-    current: false, recorded: prompts > 0, mine: false, drawn: true,
+    current: false, recorded: prompts > 0, shared: false, shared_by: null, mine: false, drawn: true,
     owner: 'Priya Nair', others: 0, summary: null,
-    highlights: highlights.map(([title, days], index) => ({id: `h-${name}-${index + 1}`, number: index + 1, title, at: ago(days)})),
+    highlights: highlights.map(([title, days, id], index) => ({id: id || `h-${name}-${index + 1}`, number: index + 1, title, at: ago(days)})),
     points: at.map(ago), commits: at.length, prompts,
     from: ago(from), started_at: ago(Math.max(...times)), ended_at: ago(merged ?? Math.min(...times)),
     merged_at: ago(merged), merge: merged == null ? null : hashOf(Math.round(merged * 100)),
@@ -26,9 +26,34 @@ function branch(name, {status = 'open', from, at = [], merged = null, how = null
   };
 }
 
+/** What a teammate's shared file says. Nobody here can check it. */
+const SHARED = {
+  summary: 'Photos that know where they were taken now show on a map. Photos taken close together share one pin, so a holiday album no longer fills the screen with hundreds of them. Places are read on the phone and never sent anywhere.',
+  intent: ['Let people find a photo by where it was taken.', 'Never send a place to a map company.'],
+  highlights: [
+    {
+      id: 'sh-pins', title: 'Close photos share one pin', prompts: 5, commits: [0, 1, 3], files: ['src/map/pins.js', 'src/map/view.jsx', 'tests/pins.test.js'],
+      reason: 'One pin per photo made the map slow and hard to read. Pins closer than a thumb now join, and the number on the pin says how many photos it holds.',
+      excerpts: [
+        {from: 'prompt', text: 'The map is unusable with my Lisbon album, there are 400 pins on one street.\nCan nearby ones be joined?\n\n**Not** by city, please: <b>by distance on the screen</b>.'},
+        {from: 'reply', text: 'Pins closer than 44 pixels now join into one. Zooming in splits them again.'},
+      ],
+    },
+    {
+      id: 'sh-private', title: 'Places are read on the phone only', prompts: 2, commits: [], files: ['src/map/tiles.js'], excerpts: [],
+      reason: 'The first map service wanted every place sent to it. The map is now drawn from tiles kept with the app.',
+    },
+    {
+      id: 'sh-long', title: 'Photos without a place are listed under the map instead of being left out, after people asked where their older photos and scanned prints had gone', prompts: 7, commits: [5, 6],
+      files: ['src/map/without-a-place/list-of-photos-that-do-not-know-where-they-were-taken-and-need-help-from-a-person.jsx', 'src/map/view.jsx', 'docs/map.md'], excerpts: [],
+      reason: 'Older cameras save no place, and scanned prints never had one. Leaving them out without a word looked as if photos had been lost, which is the worst thing a photo album can suggest. They now sit in a list under the map with a count, and a place can be given to many of them at once. Guessing a place from photos taken on the same day was tried and dropped, because a wrong guess is harder to notice than a missing one.',
+    },
+  ],
+};
+
 const BRANCHES = [
   branch('feature/photo-sizes', {
-    from: 7.2, at: [6.9, 5.8, 3.1, 0.2], current: true, mine: true, prompts: 16,
+    from: 7.2, at: [6.9, 5.8, 3.1, 0.2], current: true, mine: true, prompts: 16, shared: true,
     summary: 'Adding a photo used to be slow and could fail without a word. Each photo is now saved at three widths, uploads that fail are tried again, and the size limit is 20 MB.',
     highlights: [['One photo became three sizes', 6.9], ['Dropped the memory cache and retried uploads instead', 5.1], ['Tests now use real photos', 4.9], ['A blurred preview was tried', 0.3]],
   }),
@@ -60,7 +85,11 @@ const BRANCHES = [
   branch('fix/dark-mode-icons', {status: 'merged', how: 'merge', from: 8.8, merged: 7.9, at: [8.6, 8.55, 8.5, 8.1], owner: 'Mei Tan'}),
   // Recorded, but its text was never written and nobody can say where it left the main branch.
   branch('import-old-albums', {from: null, at: [1.6], prompts: 3, owner: null}),
-  branch('feature/map-view', {from: 3.4, at: [3.3, 3.28, 3.26, 3.2, 1.9, 1.88, 0.4], owner: 'Mei Tan', others: 1}),
+  // Not recorded here: its text comes from a file a teammate committed.
+  branch('feature/map-view', {
+    from: 3.4, at: [3.3, 3.28, 3.26, 3.2, 1.9, 1.88, 0.4], owner: 'Mei Tan', others: 1, shared: true, shared_by: 'Mei Tan',
+    summary: SHARED.summary, highlights: SHARED.highlights.map(({id, title}, index) => [title, [3.3, 1.9, 0.4][index], id]),
+  }),
   branch('fix/typo-on-help-page', {status: 'merged', how: 'merge', from: 1.02, merged: 1, at: [1.01], owner: 'Tom Okafor'}),
   branch('chore/update-icons', {status: 'merged', how: 'merge', from: 4.2, merged: 4, at: [4.1], owner: 'Tom Okafor', drawn: false}),
   branch('experiment/video-clips', {status: 'quiet', from: 30, at: [29, 14], owner: 'Mei Tan', drawn: false}),
@@ -110,7 +139,7 @@ export function sampleRepo(days = 30, state = '') {
   if (['only-main', 'empty'].includes(state)) branches = [];
   branches = branches.filter((item) => item.current || item.ended_at >= since);
   if (state === 'unrecorded') {
-    branches = branches.filter((item) => item.status !== 'deleted' && item.how !== 'squash').map((item) => ({...item, recorded: false, prompts: 0, highlights: [], summary: null}));
+    branches = branches.filter((item) => item.status !== 'deleted' && item.how !== 'squash').map((item) => ({...item, recorded: false, shared: false, shared_by: null, prompts: 0, highlights: [], summary: null}));
   }
   const main = mainOf(branches, days);
   if (state === 'unrecorded') Object.assign(main, {recorded: false, prompts: 0, summary: null, highlights: []});
@@ -144,11 +173,29 @@ function gitOnly(item, isMain) {
   };
 }
 
+/** The page data of a branch known only from git and a teammate's shared file. */
+function sharedBranch(item) {
+  const page = gitOnly(item, false);
+  const hashes = page.commits.map((commit) => commit.hash);
+  return {
+    ...page,
+    branch: {...page.branch, shared: {by: 'Mei Tan', at: ago(0.3), committed: true, used: true, prompts: 14, tests: {passed: 41, failed: 1}}},
+    writing: {state: 'shared'},
+    summary: SHARED.summary,
+    intent: SHARED.intent.map((text) => ({text, turns: []})),
+    highlights: SHARED.highlights.map((highlight, index) => ({
+      ...highlight, turns: [], signals: [], main: null, commits: highlight.commits.map((place) => hashes[place]),
+      started_at: ago([3.35, 2.6, 1.95][index]), ended_at: ago([3.2, 2.5, 0.4][index]),
+    })),
+  };
+}
+
 async function sampleBranch(id, state) {
   if (id === BRANCHES[0].id) return (await import('./sample-data.json')).default;
   const {main, branches} = sampleRepo(365, state);
   const found = id === 'main' ? main : branches.find((item) => item.id === id);
   if (!found) throw new LoadError(`There is no branch called ${id} here.`, 404);
+  if (found.shared) return sharedBranch(found);
   return gitOnly(found, id === 'main');
 }
 

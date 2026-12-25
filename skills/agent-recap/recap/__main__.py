@@ -9,6 +9,10 @@
   open [--branch NAME | --overview]
                          serve the page on this machine only. It opens the branch, or
                          the whole repo with --overview or from the main branch
+  share [--branch NAME]  show the file that would share a branch's summary, intent and
+                         highlights with the repo's other users, and a code
+                         [--without HIGHLIGHT_ID | I2] [--excerpt 'P12' | 'P12: exact words']
+  share --yes CODE       write what the preview with that code showed. Nothing commits it
   delete --branch NAME | --all
 
 NAME can also be NAME~HASH, one merge of a branch whose name has gone or was used again.
@@ -44,13 +48,17 @@ def record():
     return 0
 
 
+def plain_output():
+    for stream in (sys.stdout, sys.stderr):     # recorded text can hold anything
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
+
+
 def write(store, options):
     """The commands about a branch's text."""
     import pagedata
     import writing
-    for stream in (sys.stdout, sys.stderr):     # recorded text can hold anything
-        if hasattr(stream, "reconfigure"):
-            stream.reconfigure(encoding="utf-8", errors="replace")
+    plain_output()
     branch = pagedata.page_name(options.repo, options.branch)
     if options.command == "brief":
         with open(pagedata.build(store, options.repo, options.branch), encoding="utf-8") as handle:
@@ -67,6 +75,16 @@ def write(store, options):
         with open(pagedata.build(store, options.repo, options.branch), encoding="utf-8") as handle:
             return writing.listing(store, branch, json.load(handle)["highlights"])
     return writing.change(store, branch, *asked)
+
+
+def shared_file_note(options):
+    """What to say about the files `share` wrote, which are the user's own."""
+    import sharing
+    from store import find_repo
+    path, root = sharing.file_path(options.branch) if options.branch else sharing.SHARED, find_repo(options.repo)[0]
+    if os.path.lexists(os.path.join(root, path)) and not sharing.keeps_recordings(root):
+        print("%s in the repo was kept. To stop sharing it, delete it and commit that; "
+              "git's history still has it." % path)
 
 
 def delete_branch(store, options):
@@ -113,6 +131,11 @@ def main(argv=None):
     pin = texts["change"].add_mutually_exclusive_group()
     pin.add_argument("--pin", action="store_true", default=None)
     pin.add_argument("--unpin", action="store_false", default=None, dest="pin")
+    share = commands.add_parser("share")
+    share.add_argument("--branch")
+    share.add_argument("--without", action="append", default=[], metavar="ID")
+    share.add_argument("--excerpt", action="append", default=[])
+    share.add_argument("--yes", nargs="?", const="", metavar="CODE")
     delete = commands.add_parser("delete")
     which = delete.add_mutually_exclusive_group(required=True)
     which.add_argument("--branch")
@@ -145,7 +168,13 @@ def main(argv=None):
             print("Deleted every recording of %s. Recording is now off." % store.name)
         else:
             print("Deleted %d prompts recorded on %s." % (delete_branch(store, options), options.branch))
+        shared_file_note(options)
         return 0
+    if options.command == "share":
+        import pagedata             # first: it and sharing need each other
+        import sharing
+        plain_output()
+        return sharing.share(store, options.repo, options.branch, options.without, options.excerpt, options.yes)
     if options.command in texts:
         return write(store, options)
     import pagedata

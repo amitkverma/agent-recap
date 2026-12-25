@@ -190,6 +190,59 @@ test('names every release behind one mark', () => {
   assert.equal(describeMark('release', items), '5 releases · v1, v2, v3, v4, v5 · Nov 9');
 });
 
+test('says who shared a branch where it would say it was recorded', () => {
+  const data = sampleRepo();
+  const text = (change) => buildRepo({...data, branches: [{...data.branches[0], recorded: false, shared: false, prompts: 0, owner: 'Priya Nair', ...change}]}).branches[0].recordedText;
+  assert.equal(text({shared: true, shared_by: 'Mei Tan'}), 'Shared by Mei Tan');
+  assert.equal(text({shared: true, shared_by: ''}), "From a file that isn't committed yet");
+  // The owner may be someone else, so nobody is named without `shared_by`.
+  assert.equal(text({shared: true, shared_by: undefined}), 'From a shared file');
+  assert.equal(text({shared: true, shared_by: null}), 'Not recorded · Also shared');
+  assert.equal(text({shared: true, recorded: true, prompts: 3}), 'Recorded, 3 prompts · Also shared');
+  assert.equal(text({}), 'Not recorded');
+  assert.match(describeBranch(find(build(), 'feature/map-view')), /Shared by Mei Tan/);
+});
+
+test('says whose words the summary and highlights are, also beside a recording', () => {
+  const data = sampleRepo();
+  const branch = (change) => buildRepo({...data, branches: [{...data.branches[0], recorded: true, prompts: 3, shared: true, ...change}]}).branches[0];
+  assert.equal(branch({shared_by: 'Asha'}).recordedText, 'Recorded, 3 prompts · Summary shared by Asha');
+  assert.equal(branch({shared_by: 'Asha', summary: null}).recordedText, 'Recorded, 3 prompts · Highlights shared by Asha');
+  assert.equal(branch({shared_by: ''}).recordedText, "Recorded, 3 prompts · Summary from a file that isn't committed yet");
+  assert.equal(branch({shared_by: null}).recordedText, 'Recorded, 3 prompts · Also shared');
+  assert.equal(branch({recorded: false, prompts: 0, owner: 'Ben', shared_by: 'Asha'}).recordedText, 'Shared by Asha');
+  assert.match(describeBranch(branch({shared_by: 'Asha'})), / · Highlights shared by Asha: One photo/);
+  assert.match(describeBranch(branch({shared_by: null})), / · Highlights: One photo/);
+  assert.match(describeBranch(branch({recorded: false, owner: 'Ben', shared_by: undefined})), / · Highlights from a shared file: One photo/);
+  const main = (change) => describeMain(buildRepo({...data, main: {...data.main, shared: true, ...change}}).main);
+  assert.match(main({recorded: true, shared_by: 'Asha'}), /Recorded, 2 prompts · .*Highlights shared by Asha: People/);
+  assert.match(main({recorded: true, shared_by: null}), / · Highlights: People/);
+});
+
+test('says whose words a highlight mark shows', () => {
+  const data = sampleRepo();
+  const mark = (change) => {
+    const repo = buildRepo({...data, main: {...data.main, ...change}, branches: [{...data.branches[0], ...change}]});
+    return [repo.main, repo.branches[0]].map((item) => describeMark('highlight', item.highlights.slice(0, 1)));
+  };
+  for (const text of mark({shared: true, shared_by: 'Asha'})) assert.match(text, /^Highlight 1 shared by Asha · /);
+  for (const text of mark({shared: true, shared_by: null})) assert.match(text, /^Highlight 1 · /);
+});
+
+test("says when main's highlights come from a shared file", () => {
+  const data = sampleRepo();
+  const text = (change) => describeMain(buildRepo({...data, main: {...data.main, prompts: 0, ...change}}).main);
+  assert.match(text({recorded: false, shared: true}), / · Highlights from a shared file: People are warned/);
+  assert.match(text({recorded: true, shared: false}), / · Highlights: People are warned/);
+});
+
+test("doesn't call shared text something git knows", () => {
+  const data = sampleRepo(30, 'unrecorded');
+  const detail = (shared) => repoNotices(buildRepo({...data, branches: [{...data.branches[0], shared}]}))[0].detail;
+  assert.match(detail(false), /^This is what git knows\./);
+  assert.match(detail(true), /^This is what git knows and what shared files say\./);
+});
+
 test('says what was looked for when nothing matches', () => {
   assert.equal(noMatchText({query: ' x ', status: 'all'}), 'No branch matches “x”.');
   assert.equal(noMatchText({query: 'x', status: 'quiet'}), 'No quiet branch matches “x”.');

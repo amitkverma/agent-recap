@@ -50,6 +50,15 @@ It shows the last 30 days by default. Up to 12 branches are drawn: yours and rec
 
 Branches you never recorded appear too, with their commits but no prompts. It reads only what git already has on your machine and never fetches, so it says when the last fetch was. A summary appears once you have run `/agent-recap` for that branch.
 
+### Sharing with teammates
+
+Nothing is shared unless you ask. When you ask `/agent-recap` to share a branch, it shows you exactly what the file would hold, and writes `.agent-recap/<branch>.json` in your repo only after you agree. You review it, commit it and push it yourself. Teammates who have agent-recap then see your summary and highlights beside the commits in their own clone, even after a rebase or squash.
+
+- **In the file:** the summary, intent, highlights with their reasons, dates, the names of committed files, prompt and test counts, and short fingerprints of some committed lines, used to find the commits.
+- **Not in the file:** prompts, replies, code changes, and the names of files that were never committed. You can add an excerpt of a prompt or reply, one at a time.
+- **Check it first:** the file is as public as your repo, and an agent wrote the summary, so it may mention something you'd rather keep private, or work you never committed. The fingerprints can also confirm a guess about a line, so push the branch's commits before or together with the file. Known key patterns are hidden, but that is a safety net, not a guarantee.
+- **Taking it back:** delete the file and commit that. What was already pushed stays in git's history.
+
 ### How the summary gets written
 
 When the branch has prompts that aren't written up yet, `/agent-recap` starts a helper agent before opening the page. With nothing new, the page opens straight away.
@@ -90,6 +99,7 @@ python3 ~/.claude/skills/agent-recap/recap <command>
 | `save` | Checks and stores the helper's text |
 | `change` | Lists the highlights, or renames, rewords or pins one |
 | `recover` | Copies in past sessions from Claude Code's transcripts |
+| `share` | Shows what a file for teammates would hold. It prints a code; `share --yes CODE` writes exactly that. Takes `--branch NAME`, `--without ID` and `--excerpt 'P12: words'` |
 | `delete --branch NAME` | Deletes what was recorded on a branch |
 | `delete --all` | Deletes everything recorded for this repo, and turns it off |
 | `off` | Stops recording this repo and keeps its recordings |
@@ -115,7 +125,6 @@ The page is served on `127.0.0.1`, so other machines can't open it. The program 
 
 ## Limits
 
-- **Not available yet:** sharing with teammates.
 - **Recovered sessions can be incomplete.** They may show the wrong branch or miss changes made by shell commands, and they rely on a transcript format that Claude Code can change at any time.
 - **Your own edits during a prompt** can't be told apart from changes the agent made with shell commands.
 - **Deleting a recording doesn't delete Claude Code's transcript.** agent-recap won't copy a deleted prompt back in, but the original stays in `~/.claude/projects/` until Claude Code removes it.

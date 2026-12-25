@@ -5,8 +5,9 @@ import {Icon} from '@astryxdesign/core/Icon';
 import {IconButton} from '@astryxdesign/core/IconButton';
 import {Text} from '@astryxdesign/core/Text';
 import {endText, totals, whereItWent} from './lib/archive.js';
-import {count, formatDay, formatMoment} from './lib/format.js';
+import {count, formatDay, formatDays, formatMoment} from './lib/format.js';
 import {turnsText} from './lib/highlights.js';
+import {commitsText, sharedFacts} from './lib/shared.js';
 import {oneLine} from './lib/text.js';
 import {buildSlots, pointKind} from './lib/timeline.js';
 import {Changes} from './parts.jsx';
@@ -125,33 +126,8 @@ function Card({turn}) {
   );
 }
 
-/**
- * `highlight` is the one whose page is open. `lastHighlight` is the one Tab reaches, and
- * `inView` the ID of the point or bar to keep in sight.
- */
-export function Timeline({archive, selected, highlight, lastHighlight, inView, isOpenPage, cards, onCards, onSelect, onSelectHighlight, onReveal}) {
-  const slots = useMemo(() => buildSlots(archive), [archive]);
-  const [hovered, setHovered] = useState('');
-  const [isKeyShown, setKeyShown] = useState(false);
-  const scroller = useRef(null);
-  const turn = archive.turns[selected];
-  const {highlights} = archive;
-  // The two buttons step through whatever kind of page is open.
-  const step = highlight
-    ? {noun: 'highlight', index: highlight.index, length: highlights.length, go: onSelectHighlight}
-    : {noun: 'prompt', index: selected, length: archive.turns.length, go: onSelect};
-  const current = highlight
-    ? `Highlight ${highlight.number} of ${highlights.length} · ${highlight.title}`
-    : cards ? `Prompt ${turn.number} of ${archive.turns.length}` : describe(turn);
-
-  const kinds = useMemo(() => {
-    const present = new Set(archive.turns.map(pointKind));
-    if (highlights.length) present.add('highlight');
-    if (archive.commits.length) present.add('commits');
-    if (archive.outside.length) present.add('outside');
-    return Object.keys(NAMES).filter((kind) => present.has(kind));
-  }, [archive]);
-
+/** Keeps the point or bar called `inView` in sight, and lets a plain mouse wheel move the timeline sideways. */
+function useScroller(scroller, inView, cards) {
   useLayoutEffect(() => {
     const box = scroller.current;
     const showSelected = () => {
@@ -187,6 +163,37 @@ export function Timeline({archive, selected, highlight, lastHighlight, inView, i
     box.addEventListener('wheel', onWheel, {passive: false});
     return () => box.removeEventListener('wheel', onWheel);
   }, []);
+}
+
+/**
+ * `highlight` is the one whose page is open. `lastHighlight` is the one Tab reaches, and
+ * `inView` the ID of the point or bar to keep in sight.
+ */
+export function Timeline({archive, selected, highlight, lastHighlight, inView, isOpenPage, cards, onCards, onSelect, onSelectHighlight, onReveal}) {
+  const slots = useMemo(() => buildSlots(archive), [archive]);
+  const [hovered, setHovered] = useState('');
+  const [isKeyShown, setKeyShown] = useState(false);
+  const scroller = useRef(null);
+  const turn = archive.turns[selected];
+  // Shared highlights cover none of these prompts.
+  const highlights = archive.isShared ? [] : archive.highlights;
+  // The two buttons step through whatever kind of page is open.
+  const step = highlight
+    ? {noun: 'highlight', index: highlight.index, length: highlights.length, go: onSelectHighlight}
+    : {noun: 'prompt', index: selected, length: archive.turns.length, go: onSelect};
+  const current = highlight
+    ? `Highlight ${highlight.number} of ${highlights.length} · ${highlight.title}`
+    : cards ? `Prompt ${turn.number} of ${archive.turns.length}` : describe(turn);
+
+  const kinds = useMemo(() => {
+    const present = new Set(archive.turns.map(pointKind));
+    if (highlights.length) present.add('highlight');
+    if (archive.commits.length) present.add('commits');
+    if (archive.outside.length) present.add('outside');
+    return Object.keys(NAMES).filter((kind) => present.has(kind));
+  }, [archive]);
+
+  useScroller(scroller, inView, cards);
 
   return (
     <nav className={`timeline ${cards ? 'cards' : 'points'}`} aria-label="Timeline of prompts">
@@ -262,6 +269,51 @@ export function Timeline({archive, selected, highlight, lastHighlight, inView, i
           {kinds.map((kind) => <li key={kind}><span className={`shape ${kind}`} />{LEGEND[kind]}</li>)}
         </ul>
       )}
+    </nav>
+  );
+}
+
+const describeShared = (highlight) => [`Highlight ${highlight.number}`, highlight.title, ...sharedFacts(highlight), commitsText(highlight)].join(' · ');
+
+/** Shared highlights in order. They came without prompts, so there is nothing to lay them over. */
+export function HighlightStrip({archive, highlight, lastHighlight, inView, onSelectHighlight}) {
+  const {highlights} = archive;
+  const scroller = useRef(null);
+  const [hovered, setHovered] = useState('');
+  const current = highlight || highlights[lastHighlight] || highlights[0];
+  useScroller(scroller, inView, false);
+  return (
+    <nav className="timeline points strip" aria-label="Timeline of shared highlights">
+      <HStack gap={2} align="center" className="controls">
+        <IconButton size="sm" label="Select previous highlight" icon={<Icon icon="chevronLeft" />} isDisabled={current.index <= 0} onClick={() => onSelectHighlight(current.index - 1)} />
+        <IconButton size="sm" label="Select next highlight" icon={<Icon icon="chevronRight" />} isDisabled={current.index >= highlights.length - 1} onClick={() => onSelectHighlight(current.index + 1)} />
+        <span className="preview">{hovered || describeShared(current)}</span>
+      </HStack>
+      <section className="scroller" ref={scroller}>
+        <ol className="track" style={{'--turns': highlights.length}} aria-label="Shared highlights">
+          {highlights.map((item) => (
+            <li key={item.id}>
+              <a
+                id={`span-${item.index}`}
+                className={`span${item === highlight ? ' open' : item === current ? ' holds' : ''}`}
+                href={item.href}
+                data-highlight={item.index}
+                aria-label={describeShared(item)}
+                aria-current={item === current ? (highlight ? 'page' : 'true') : undefined}
+                tabIndex={item === current ? 0 : -1}
+                onMouseEnter={() => setHovered(describeShared(item))}
+                onMouseLeave={() => setHovered('')}
+              >
+                <span className="span-label">
+                  <span className="span-number">{item.number}</span>
+                  <span className="span-title">{item.title}</span>
+                </span>
+              </a>
+              <span className="strip-date" aria-hidden="true">{formatDays(item.started_at, item.ended_at)}</span>
+            </li>
+          ))}
+        </ol>
+      </section>
     </nav>
   );
 }

@@ -11,6 +11,7 @@
   "recorded": true,
   "recovered": true,
   "since": null,
+  "shared": {"by": "Tom Okafor", "at": "2026-11-08T15:20:00Z", "used": false, "prompts": 9, "tests": null},
   "started_at": "2026-11-02T09:12:00Z",
   "ended_at": "2026-11-09T09:41:00Z"
  },

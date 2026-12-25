@@ -14,8 +14,9 @@ import time
 from collections import defaultdict, namedtuple
 
 import gitread
+import sharing
 from gitread import git
-from linker import branches_of, seconds
+from linker import branches_of, seconds, work_files
 
 Branch = namedtuple("Branch", "tip tips at local")      # `at`: the newer of the local and origin times
 Merge = namedtuple("Merge", "commit parent")            # one use of a name: `parent` is what was merged
@@ -25,6 +26,7 @@ Merge = namedtuple("Merge", "commit parent")            # one use of a name: `pa
 # are the merges of this name's own work, `others` of somebody else's, newest first.
 Fate = namedtuple("Fate", "status how commits what turns landed use uses others exists")
 
+LANDED = 0.5            # more than this much of a shared file's commits, for its branch to count as merged
 WORK = re.compile(r"(commit|cherry-pick|revert|am|rebase|merge .*: Merge made|pull.*: Merge made)\b")
 
 
@@ -103,12 +105,21 @@ class History:
                 self.recorded[name].append(turn)
         self.branches = self._read_branches()
         self.whole_line = self._clamp(main_line(cwd, self.base_tips, self.main)) if self.bases else {}
+        self.shared, self.own_files = {}, None
+        if only:
+            self._read_shared({only, "%s~%s" % (only, merge)} if merge else {only})
         self._read_main(self._active(only, merge))
         self.names = {only} if only else self._names()
+        if not only:
+            uses = {"%s~%s" % (name, merge.hash[:12]) for merge in self.line
+                    for name, _ in gitread.merged_names(merge, self.main) or ()}
+            self._read_shared(self.names | uses | {self.main} - {None}, since)
+            self.names |= {name for name in self.shared if "~" not in name}
         self.names -= {self.main}
         self._read_reflogs()
         self._read_own()
         self._name_merges()
+        self.landed = sharing.search(self, {name: one for name, one in self.shared.items() if name in self.names})
         self._split_uses()
 
     # reading git ------------------------------------------------------
@@ -140,6 +151,10 @@ class History:
                 else Branch(commit, {commit}, at, local)
         return found
 
+    def _read_shared(self, names, since=None):
+        tips = {name: self.branches[name].tip for name in names if name in self.branches}
+        self.shared = sharing.read(self.cwd, names, tips, self.base_tips, self.current, since)
+
     def _active(self, only, merge):
         """How far back to read, so that every merge that can matter is seen."""
         if merge:
@@ -153,6 +168,7 @@ class History:
         names -= {None, self.main}
         back = [began(self.recorded[name][0]) for name in names if self.recorded.get(name)]
         back += [self.branches[name].at for name in names if name in self.branches]
+        back += [seconds(commit["at"]) for one in self.shared.values() for commit in one.text["commits"]]
         return min([self.now if only and not merge else self.since] + [at for at in back if at])
 
     def _read_main(self, since):
@@ -260,7 +276,8 @@ class History:
         """`uses`: {name: the Merges known to hold that name's own work}."""
         self.uses, unsure = {}, []
         for name, merges in self.merges.items():
-            if name not in self.recorded and name not in self.branches or name not in self.names:
+            only_shared = name not in self.recorded and name not in self.branches
+            if only_shared and name not in self.shared or name not in self.names:
                 self.uses[name] = []
                 continue
             branch, turns = self.branches.get(name), self.recorded.get(name, [])
@@ -269,6 +286,8 @@ class History:
             heads |= {commit for commit, _, _ in self.reflogs.get(name, ())} | (branch.tips if branch else set())
             heads |= {p for c in own for p in c.parents}
             heads |= {copy.hash for copy in map(self.copy_of, own) if copy}
+            # Somebody else's file must not tie their merge to this user's own branch.
+            heads |= self._traces(name) if only_shared else set()
             arrived = {self.brought[h].hash for h in heads if h in self.brought}
             self.uses[name] = [m for m in merges if m.commit.hash in arrived and (
                 len(m.commit.parents) == 2 or any(c.hash in heads for c in self.commits_of(m)))]
@@ -371,7 +390,7 @@ class History:
     def _changed_after(self, turns, name, at):
         """Whether the name was used again after a merge: a later Turn there changed files."""
         return any(began(turn) > at and turn.get("branch") == name
-                   and self.patch_of(turn["id"])["files"] for turn in turns)
+                   and work_files(self.patch_of(turn["id"])["files"]) for turn in turns)
 
     def _recorded_tip(self, name, turns):
         """Where a branch that git no longer has ended. A Turn that went on to another
@@ -416,3 +435,44 @@ class History:
             if not logged and not any(t.get("branch") == name and moved(t) for t in fate.turns):
                 return []
         return self.working(name, fate.turns)
+
+    # shared files -----------------------------------------------------
+
+    def _traces(self, name):
+        """Commits on the main branch that hold what a shared file is about, or the file."""
+        return {commit["hash"] for commit in self.landed.get(name, ()) if commit} | {self.shared[name].commit} - {None}
+
+    def _carried(self, name, use):
+        return any(self.brought.get(commit) == use.commit for commit in self._traces(name))
+
+    def shared_by(self, name, fate):
+        """The shared file about a branch as it is now. One about an earlier branch of the
+        same name is left out."""
+        shared = self.shared.get(name)
+        if not shared or fate.use and self._carried(name, fate.use):
+            return shared
+        if any(self._carried(name, use) for use in (*fate.uses, *fate.others) if use != fate.use):
+            return None
+        landed = any(self.landed.get(name, ())) or shared.commit in self.whole_line or shared.commit in self.brought
+        if landed and fate.exists and fate.commits and fate.status != "merged":
+            return shared if self._about(shared, fate.commits) else None
+        return shared
+
+    def _about(self, shared, commits):
+        if self.own_files is None:      # read once, for every branch that may be asked about
+            hashes = {c.hash for name in self.shared if name in self.names for c in self.own(name)}
+            self.own_files = {c["hash"]: c for c in sharing.commits(self.cwd, sorted(hashes))}
+        return any(sharing.find(shared.text, [self.own_files[c.hash] for c in commits if c.hash in self.own_files]))
+
+    def shared_with(self, name, use):
+        """The shared file about one merge that has its own page."""
+        exact = self.shared.get("%s~%s" % (name, use.commit.hash[:12]))
+        return exact or (self.shared[name] if name in self.shared and self._carried(name, use) else None)
+
+    def shared_landing(self, name, shared):
+        """[a commit on the main branch, or None] for each in a shared file, if that shows
+        the branch landed. A few of them there can have been picked."""
+        if not shared:
+            return []
+        found = self.landed.get(name, [])
+        return found if sum(map(bool, found)) > LANDED * sum(bool(c["lines"]) for c in shared.text["commits"]) else []

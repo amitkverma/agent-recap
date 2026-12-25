@@ -6,6 +6,7 @@ import importlib.util
 import io
 import json
 import os
+import re
 import subprocess
 import time
 
@@ -126,9 +127,52 @@ class TimelineTest(RecapTest):
         self.assertEqual(len(self.by_id), len(self.data["branches"]), "IDs must differ")
         return self.data
 
-    def page(self, branch):
-        with open(self.run_recap("build", "--branch=" + branch), encoding="utf-8") as handle:
+    def page(self, branch, cwd=None):
+        with open(self.run_recap("build", "--branch=" + branch, cwd=cwd), encoding="utf-8") as handle:
             return json.load(handle)
+
+    def said(self, *args, cwd=None):
+        """(exit code, stdout and stderr) of a command that may be refused."""
+        with contextlib.redirect_stdout(io.StringIO()) as out, contextlib.redirect_stderr(out):
+            try:
+                code = COMMANDS.main(["--repo", cwd or self.repo, *args])
+            except SystemExit as fault:
+                print(fault)
+                code = fault.code if isinstance(fault.code, int) else 1
+        return code, out.getvalue()
+
+    def share(self, branch, *args, commit=True, cwd=None):
+        """Share a branch and commit the file, as its owner. Returns the file's data."""
+        cwd = cwd or self.repo
+        preview = self.run_recap("share", "--branch", branch, *args, cwd=cwd)
+        self.run_recap("share", "--yes", self.code(preview), cwd=cwd)
+        name = self.shared_file(branch)
+        with open(os.path.join(cwd, name), encoding="utf-8") as handle:
+            data = json.load(handle)
+        if commit:
+            self.git("add", name, cwd=cwd)
+            self.git("commit", "-qm", "Share a summary", "--", name, cwd=cwd)
+        return data
+
+    @staticmethod
+    def code(preview):
+        """The code that writes what a preview of `share` showed."""
+        return re.search(r"--yes ([0-9a-f]+)", preview).group(1)
+
+    @staticmethod
+    def shared_file(branch):
+        import pagedata             # first: it and sharing need each other
+        import sharing
+        return sharing.file_path(branch)
+
+    def teammate(self, name="Priya"):
+        """A real second clone, with nothing recorded in it."""
+        clone = os.path.join(self.tmp, "clone-" + name)
+        self.git("clone", "-q", "-b", "main", "file://" + self.repo, clone)
+        self.git("remote", "set-head", "origin", "main", cwd=clone)
+        self.git("config", "user.name", name, cwd=clone)
+        self.git("config", "user.email", PEOPLE[name], cwd=clone)
+        return clone
 
     def on_main(self, commit):
         """The branch the repo page gives for a commit on the main branch."""

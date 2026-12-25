@@ -140,6 +140,12 @@ _QUOTED = re.compile(r"'([^']+)'(?:, | and |(?= )|\Z)")
 _BAD_NAME = re.compile(r"[\x00-\x20\x7f~^:?*\[\\]|\.\.|@\{|^[-/]|/$")
 
 
+def is_branch_name(name):
+    """Whether git allows a branch of this name."""
+    return not _BAD_NAME.search(name) and name not in ("", "@", "HEAD") and not name.endswith(".") \
+        and all(part and part[0] != "." and not part.endswith(".lock") for part in name.split("/"))
+
+
 def merged_names(commit, main):
     """[(branch, the parent it was merged from)] by a merge commit's title, or None if
     the title doesn't say. Empty if it says `main` itself was merged, as a pull does."""

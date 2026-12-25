@@ -45,6 +45,7 @@ FULL = 12           # letters of uncommon words that make a line fully distincti
 STRONG = 3.0        # three distinctive lines, or more weaker ones, always link
 FAINT = 0.15        # the least that can link when it is most of what the Turn did
 HALF = 0.5
+SHARED = ".agent-recap/"        # files that `share` writes, which are about the work and not part of it
 
 
 def link(turns, patches, commits, branch=None):
@@ -84,7 +85,7 @@ def link(turns, patches, commits, branch=None):
         if not found[work]:
             if work.files:
                 label = "reworked" if _was_replaced(work, later, weigh) else "not_committed"
-            elif not work.turn.get("incomplete"):
+            elif not work.turn.get("incomplete") and not work.shared:
                 label = "discussion"
             mine = sessions[work.turn.get("session")]
             under = _next([s for s in spots if s.hash in mine], work.start)
@@ -103,6 +104,16 @@ def seconds(stamp):
         return 0
 
 
+def work_files(files):
+    """`files` without those that `share` wrote."""
+    return [file for file in files if not file["path"].lower().startswith(SHARED)]
+
+
+def distinctive(commits):
+    """How to tell, for a line in `commits`, how distinctive it is: from 0 to 1."""
+    return _read([_Spot(c["hash"], c["files"], 0, 0, False) for c in commits], [])
+
+
 def branches_of(turn):
     """Every branch the Turn was seen on, or {None}."""
     return {turn.get("branch"), *(turn.get("branches") or ())}
@@ -112,7 +123,7 @@ class _Spot:
     """A commit, where lines can end up."""
 
     def __init__(self, hash_, files, authored, committed, merge):
-        self.hash, self.files, self.merge = hash_, files, merge
+        self.hash, self.files, self.merge = hash_, work_files(files), merge
         self.authored, self.committed = authored, committed
         self.lines = {}             # file name -> {(sign, text): copies}
         self.named = {}             # file name -> file
@@ -123,7 +134,8 @@ class _Work:
     """What one Turn did."""
 
     def __init__(self, turn, files):
-        self.turn, self.files = turn, files
+        self.turn, self.files = turn, work_files(files)
+        self.shared = len(self.files) < len(files)      # it ran `share`
         self.start = seconds(turn.get("started_at"))
         self.end = seconds(turn.get("ended_at")) or self.start
         self.lines = {}

@@ -113,10 +113,23 @@ function Exchange({turn, skipped}) {
   );
 }
 
+/** The way up, and the buttons to the highlights beside this one. */
+export function HighlightPath({archive, highlight, onStep}) {
+  const previous = archive.highlights[highlight.index - 1];
+  const next = archive.highlights[highlight.index + 1];
+  return (
+    <HStack gap={3} align="center" justify="between" wrap="wrap">
+      <Path repo={archive.repo} branch={{name: archive.branch.name, href: archive.href}}>{`Highlight ${highlight.number}`}</Path>
+      <HStack gap={2}>
+        {previous ? <Button size="sm" label="Previous highlight" href={previous.href} onClick={onStep}>Previous</Button> : null}
+        {next ? <Button size="sm" label="Next highlight" href={next.href} onClick={onStep}>Next</Button> : null}
+      </HStack>
+    </HStack>
+  );
+}
+
 export function HighlightPage({archive, highlight, isOldLink, onStep}) {
-  const {highlights, branch} = archive;
-  const previous = highlights[highlight.index - 1];
-  const next = highlights[highlight.index + 1];
+  const {highlights} = archive;
   const {turns, files} = highlight;
   const facts = [
     turnsText(turns),
@@ -132,13 +145,7 @@ export function HighlightPage({archive, highlight, isOldLink, onStep}) {
   return (
     <VStack gap={6}>
       <VStack gap={3}>
-        <HStack gap={3} align="center" justify="between" wrap="wrap">
-          <Path repo={archive.repo} branch={{name: branch.name, href: archive.href}}>{`Highlight ${highlight.number}`}</Path>
-          <HStack gap={2}>
-            {previous ? <Button size="sm" label="Previous highlight" href={previous.href} onClick={onStep}>Previous</Button> : null}
-            {next ? <Button size="sm" label="Next highlight" href={next.href} onClick={onStep}>Next</Button> : null}
-          </HStack>
-        </HStack>
+        <HighlightPath archive={archive} highlight={highlight} onStep={onStep} />
         <HStack gap={3} align="center" wrap="wrap">
           <Heading level={1} id="page-title" tabIndex={-1} className="written">{highlight.title}</Heading>
           {highlight.pinned ? <Token size="sm" color="gray" label="Pinned by the user" /> : null}

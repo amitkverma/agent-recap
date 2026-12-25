@@ -6,21 +6,11 @@ import {BranchPage} from './BranchPage.jsx';
 import {HighlightPage} from './HighlightPage.jsx';
 import {Notice, Path} from './parts.jsx';
 import {PromptPage} from './PromptPage.jsx';
-import {Timeline} from './Timeline.jsx';
+import {SharedHighlightPage} from './SharedHighlightPage.jsx';
+import {HighlightStrip, Timeline} from './Timeline.jsx';
 import {REPO_HREF} from './lib/route.js';
+import {isHighlightStrip, notFoundText} from './lib/shared.js';
 import {stepSelection} from './lib/timeline.js';
-
-const NOT_FOUND = {
-  prompt: {
-    title: 'This prompt is not in the recap',
-    detail: 'It may belong to another branch, be older than the period shown, or have been deleted.',
-  },
-  highlight: {
-    title: 'This highlight is not in the recap',
-    detail: 'It may belong to another branch, have been rewritten, or have no prompts left on this page.',
-  },
-  unknown: {title: 'There is no page at this link', detail: 'The link may be incomplete.'},
-};
 
 /**
  * One branch and the pages under it. `isArrival` is false only when the page was opened here, and
@@ -34,6 +24,7 @@ export function BranchScreen({archive, route, isArrival, memory}) {
   const turn = route.page === 'prompt' ? archive.turnById.get(route.id) : undefined;
   const selected = turn ? turn.index : lastSelected;
   const highlight = route.page === 'highlight' ? archive.highlightById.get(route.id) : undefined;
+  const isStrip = isHighlightStrip(archive, highlight);
   const [lastHighlight, setLastHighlight] = useState(0);
   // What the timeline keeps in sight: the last point or bar chosen.
   const [inView, setInView] = useState(`point-${selected}`);
@@ -66,7 +57,8 @@ export function BranchScreen({archive, route, isArrival, memory}) {
       if (turn.highlight) setLastHighlight(turn.highlight.index);
     }
     if (highlight) {
-      setLastSelected(highlight.turns[0].index);
+      // A shared highlight has no prompts to select.
+      if (highlight.turns.length) setLastSelected(highlight.turns[0].index);
       setLastHighlight(highlight.index);
       setInView(`span-${highlight.index}`);
     }
@@ -128,8 +120,8 @@ export function BranchScreen({archive, route, isArrival, memory}) {
       if (event.target.closest?.('[data-scrolls]')) return;
       const inTimeline = event.target.closest?.('.timeline');
       if (!inTimeline && !event.key.startsWith('Arrow')) return;
-      // On a highlight's page the arrows move between highlights, unless a prompt's point has focus.
-      const onHighlights = event.target.closest?.('[data-highlight]')
+      // On a highlight's page, or where there are only highlights, the arrows move between highlights, unless a prompt's point has focus.
+      const onHighlights = isStrip || event.target.closest?.('[data-highlight]')
         || (highlight && !event.target.closest?.('.point'));
       const next = onHighlights
         ? stepSelection(event.key, lastHighlight, highlights.length)
@@ -141,7 +133,7 @@ export function BranchScreen({archive, route, isArrival, memory}) {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [cards, route, selected, select, turns.length, highlight, highlights.length, lastHighlight, selectHighlight]);
+  }, [cards, route, selected, select, turns.length, highlight, highlights.length, lastHighlight, selectHighlight, isStrip]);
 
   useEffect(() => {
     const name = turn ? `Prompt ${turn.number}` : highlight?.title;
@@ -151,6 +143,8 @@ export function BranchScreen({archive, route, isArrival, memory}) {
   let page;
   if (turn) {
     page = <PromptPage archive={archive} turn={turn} onStep={() => { focusNext.current = 'keep'; }} />;
+  } else if (highlight && archive.isShared) {
+    page = <SharedHighlightPage archive={archive} highlight={highlight} onStep={() => { focusNext.current = 'keep'; }} />;
   } else if (highlight) {
     page = (
       <HighlightPage
@@ -167,7 +161,7 @@ export function BranchScreen({archive, route, isArrival, memory}) {
     page = (
       <Notice
         path={<Path repo={archive.repo} branch={{name: archive.branch.name, href: archive.href}}>Not found</Path>}
-        {...(NOT_FOUND[route.page] || NOT_FOUND.unknown)}
+        {...notFoundText(archive, route.page)}
       >
         <Link isStandalone href={archive.href}>Go to {archive.branch.name}</Link>
       </Notice>
@@ -181,7 +175,15 @@ export function BranchScreen({archive, route, isArrival, memory}) {
         <VisuallyHidden as="div" role="status">
           {turn ? `Prompt ${turn.number} of ${turns.length}` : highlight ? `Highlight ${highlight.number} of ${highlights.length}: ${highlight.title}` : ''}
         </VisuallyHidden>
-        {turns.length ? (
+        {isStrip ? (
+          <HighlightStrip
+            archive={archive}
+            highlight={highlight}
+            lastHighlight={lastHighlight}
+            inView={inView}
+            onSelectHighlight={selectHighlight}
+          />
+        ) : turns.length ? (
           <Timeline
             archive={archive}
             selected={selected}

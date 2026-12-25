@@ -1,4 +1,5 @@
 import {count, formatMoment} from './format.js';
+import {cleanHighlight, cleanIntent, cleanSummary} from './shared.js';
 
 /** Runs of neighbouring Turns, as places on the page: Turns 1, 2 and 5 give 0–1 and 4–4. */
 export function runsOf(turns) {
@@ -74,6 +75,7 @@ function filesOf(turns) {
 
 /** The written part of the page data, tied to this page's Turns. */
 export function buildWriting(data, turnById) {
+  if (data.branch.shared?.used) return buildShared(data);
   const highlights = (data.highlights || [])
     .map((highlight) => {
       const {turns, gone} = turnsFrom(highlight.turns, turnById);
@@ -108,8 +110,23 @@ export function buildWriting(data, turnById) {
   };
 }
 
+/** The same from a teammate's file: no prompts to tie it to, and nothing in it is trusted. */
+function buildShared(data) {
+  const highlights = (Array.isArray(data.highlights) ? data.highlights : [])
+    .filter(Boolean)
+    .map((highlight, index) => ({...cleanHighlight(highlight), index, number: index + 1}));
+  return {
+    writing: data.writing || {state: 'shared'},
+    summary: cleanSummary(data.summary),
+    intent: cleanIntent(data.intent),
+    highlights,
+    highlightById: new Map(highlights.map((highlight) => [highlight.id, highlight])),
+  };
+}
+
 /** How far the written text can be trusted to cover the branch, or null when there are no prompts. */
-export function writingStatus({writing, summary, intent, highlights, turns}) {
+export function writingStatus({writing, summary, intent, highlights, turns, isShared}) {
+  if (isShared) return {state: 'shared', text: '', detail: ''};
   if (!turns.length) return null;
   if (!summary && !intent.length && !highlights.length) {
     return {

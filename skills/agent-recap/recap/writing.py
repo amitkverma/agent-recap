@@ -23,7 +23,7 @@ import sys
 import time
 import unicodedata
 
-from linker import seconds
+from linker import seconds, work_files
 from store import DAMAGED, SAFE_ID, hide_secrets, read_json, safe_id, write_private
 from testruns import same_command
 
@@ -227,7 +227,7 @@ def for_timeline(text, started):
 
 def _large(turns):
     """The IDs of the Turns that changed far more than is usual here."""
-    sizes = {turn["id"]: sum(file["added"] + file["removed"] for file in turn["files"]
+    sizes = {turn["id"]: sum(file["added"] + file["removed"] for file in work_files(turn["files"])
                              if file.get("credit") != "shared") for turn in turns}
     changed = sorted(size for size in sizes.values() if size)
     if len(changed) < LARGE_FROM:
@@ -466,7 +466,7 @@ def _existing(refs, text, prints, first, again):
 def _turn_entry(turn, letter, large, titles, before=None):
     """A Turn to write about. `before` is what the text was written from, if it was."""
     ref = "P%d" % turn["number"]
-    files = sorted(turn["files"], key=lambda f: f["added"] + f["removed"], reverse=True)
+    files = sorted(work_files(turn["files"]), key=lambda f: f["added"] + f["removed"], reverse=True)
     facts = [turn["state"]]
     facts.append("files changed: %d, %s" % (len(files), _some([
         "%s +%d -%d" % (_quote(f["path"]), f["added"], f["removed"]) for f in files], 700))
@@ -616,7 +616,7 @@ def look(store, branch, wanted, recorded, path=None, code=None):
         if not turn:
             shown.append("%s is no longer recorded." % ref)
             continue
-        files = store.patch(turn_id)["files"]
+        files = work_files(store.patch(turn_id)["files"])       # a teammate's shared file is no evidence
         names += [file["path"] for file in files]
         if path is not None:
             files = [file for file in files if path in (file["path"], file.get("old_path"))]

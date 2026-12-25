@@ -31,7 +31,7 @@ function Label({name, status, detail, left, width}) {
 }
 
 /** Marks can be clicked, but Tab doesn't stop at them: each line's link names what is on it. */
-function Mark({kind, mark, y, href = mark.href, onHover, children}) {
+function Mark({kind, mark, y, href = mark.href, onTip, children}) {
   const text = describeMark(kind, mark.items, mark.direct);
   return (
     <a
@@ -40,16 +40,16 @@ function Mark({kind, mark, y, href = mark.href, onHover, children}) {
       href={href}
       tabIndex={-1}
       aria-hidden="true"
-      onMouseEnter={() => onHover(text)}
-      onMouseLeave={() => onHover('')}
+      onMouseEnter={() => onTip({text, x: mark.x, y})}
+      onMouseLeave={() => onTip(null)}
     >
       {children}
     </a>
   );
 }
 
-const Highlights = ({marks, y, onHover}) => marks.map((mark) => (
-  <Mark key={mark.items[0].id} kind="highlight" mark={mark} y={y} onHover={onHover}>
+const Highlights = ({marks, y, onTip}) => marks.map((mark) => (
+  <Mark key={mark.items[0].id} kind="highlight" mark={mark} y={y} onTip={onTip}>
     {mark.text}
   </Mark>
 ));
@@ -64,6 +64,7 @@ function Drawing({repo, layout, onHover, onFocus}) {
   const [hovered, setHovered] = useState(null);
   const [focused, setFocused] = useState(null);
   const active = hovered ?? focused;
+  const [tip, setTip] = useState(null);
   // One stop for Tab, as on a branch's timeline. The arrows move between releases and lines.
   const ids = [...layout.releases.map(releaseId), main?.id, ...lines.map(({branch}) => branch.id)].filter((id) => id != null);
   const [stop, setStop] = useState(repo.start);
@@ -130,13 +131,13 @@ function Drawing({repo, layout, onHover, onFocus}) {
             <a className="lane" href={main.href} style={{left: 0, top: mainY - 12, width: layout.width}} {...stopProps(main.id, describeMain(main))}>
               <Label name={main.name} detail={`Main branch · ${mainText(main)}`} left={0} />
             </a>
-            {layout.main.commits.map((mark) => <Mark key={mark.x} kind="commit" mark={mark} y={mainY} href={main.href} onHover={onHover} />)}
+            {layout.main.commits.map((mark) => <Mark key={mark.x} kind="commit" mark={mark} y={mainY} href={main.href} onTip={setTip} />)}
             {layout.main.merges.map((mark) => (
-              <Mark key={mark.x} kind="merge" mark={mark} y={mainY} onHover={onHover}>
+              <Mark key={mark.x} kind="merge" mark={mark} y={mainY} onTip={setTip}>
                 {mark.items.length > 1 ? mark.items.length : null}
               </Mark>
             ))}
-            <Highlights marks={layout.main.highlights} y={mainY - 18} onHover={onHover} />
+            <Highlights marks={layout.main.highlights} y={mainY - 18} onTip={setTip} />
           </li>
         ) : null}
         {lines.map((line) => {
@@ -158,13 +159,23 @@ function Drawing({repo, layout, onHover, onFocus}) {
                   width={line.label}
                 />
               </a>
-              {line.commits.map((mark) => <Mark key={mark.x} kind="commit" mark={mark} y={y} href={branch.href} onHover={onHover} />)}
+              {line.commits.map((mark) => <Mark key={mark.x} kind="commit" mark={mark} y={y} href={branch.href} onTip={setTip} />)}
               {line.returns ? null : <span className={`end ${branch.status}`} style={{left: line.end, top: y}} />}
-              <Highlights marks={line.highlights} y={y} onHover={onHover} />
+              <Highlights marks={line.highlights} y={y} onTip={setTip} />
             </li>
           );
         })}
       </ol>
+      {tip ? (
+        <span
+          className="tip"
+          aria-hidden="true"
+          // Near an edge it hangs to the side that has room.
+          style={{left: tip.x, top: tip.y - 14, transform: `translate(${tip.x < 170 ? '-16px' : tip.x > layout.width - 170 ? 'calc(-100% + 16px)' : '-50%'}, -100%)`}}
+        >
+          {tip.text}
+        </span>
+      ) : null}
     </section>
   );
 }
@@ -210,9 +221,6 @@ export function RepoTimeline({repo}) {
   return (
     <nav className="repo-timeline" aria-label={`Timeline of ${lastPeriod(repo.days)}`}>
       <span className="preview"><span>{hovered || focused || summary}</span></span>
-      <section ref={box}>
-        {layout ? <Drawing repo={repo} layout={layout} onHover={setHovered} onFocus={setFocused} /> : null}
-      </section>
       {layout ? (
         <ul className="legend shown">
           {kindsIn(repo, layout).map((kind) => (
@@ -220,6 +228,9 @@ export function RepoTimeline({repo}) {
           ))}
         </ul>
       ) : null}
+      <section ref={box}>
+        {layout ? <Drawing repo={repo} layout={layout} onHover={setHovered} onFocus={setFocused} /> : null}
+      </section>
     </nav>
   );
 }

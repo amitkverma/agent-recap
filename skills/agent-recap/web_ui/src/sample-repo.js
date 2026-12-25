@@ -55,7 +55,7 @@ const BRANCHES = [
   branch('feature/photo-sizes', {
     from: 7.2, at: [6.9, 5.8, 3.1, 0.2], current: true, mine: true, prompts: 16, shared: true,
     summary: 'Adding a photo used to be slow and could fail without a word. Each photo is now saved at three widths, uploads that fail are tried again, and the size limit is 20 MB.',
-    highlights: [['One photo became three sizes', 6.9], ['Dropped the memory cache and retried uploads instead', 5.1], ['Tests now use real photos', 4.9], ['A blurred preview was tried', 0.3]],
+    highlights: [['One photo became three sizes', 6.9, 'h-three-widths'], ['Dropped the memory cache and retried uploads instead', 5.1, 'h-retry'], ['Tests now use real photos', 4.9, 'h-samples'], ['A blurred preview was tried', 0.3, 'h-preview']],
   }),
   branch('feature/shared-albums', {
     status: 'quiet', from: 26, at: [25, 24.6, 23, 19], mine: true, prompts: 31, others: 1,
@@ -173,6 +173,57 @@ function gitOnly(item, isMain) {
   };
 }
 
+// What was asked, answered and changed for each highlight: [reason, prompt, reply, file].
+const STORIES = {
+  'Albums can have more than one owner': ['Two people planning one trip kept sending each other photos to add.', 'My sister and I want to fill the same album. How should that work?', 'An album now holds a list of owners instead of one. Every owner can add photos.', 'src/albums/owners.js'],
+  'Paused over who may delete a photo': ['Letting everyone delete felt risky, and asking every time felt slow. Nobody has decided yet.', 'Who should be allowed to delete a photo someone else added?', 'There are two fair answers: only the person who added it, or any owner. I stopped here so you can choose.', 'docs/deleting.md'],
+  'Read the direction the camera saved': ['The camera already notes which way up it was held. The app ignored that note.', 'Photos from my phone lie on their side. Why?', 'The camera saves the direction beside the photo. The app now reads it and turns the photo to match.', 'src/photos/direction.js'],
+  'Fixed old photos too': ['Fixing only new uploads would have left years of sideways photos behind.', 'Does this help the photos that are already there?', 'Not yet. I added a job that turns old photos once and skips the ones already right.', 'src/jobs/turn-old-photos.js'],
+  'Looked up names in one place': ['Three parts of the app each searched in their own way, and the slowest one decided the speed.', 'Search takes four seconds. Find out where the time goes.', 'Most of it is three separate lookups. They now share one list of names.', 'src/search/names.js'],
+  'Search as you type': ['Once an answer took a tenth of a second, waiting for Enter no longer made sense.', 'Can it show results while I am still typing?', 'Yes. It waits for a short pause in typing, then shows the first ten matches.', 'src/search/box.jsx'],
+  'Too slow to use on a phone': ['Sorting 200 photos took over a minute, and the phone grew warm.', 'Try grouping photos by the faces in them, on the phone itself.', 'It works, but 200 photos took 70 seconds on a two-year-old phone. I would not ship this.', 'src/spike/faces.js'],
+  'People are warned before an album is deleted': ['Someone lost an album with one tap, and nothing had asked them first.', 'Ask before deleting an album, and say how many photos go with it.', 'Deleting an album now asks first and names the number of photos.', 'src/albums/delete.jsx'],
+};
+const SMALL_TALK = ['Run the tests again and tell me what fails.', 'Show me what has changed so far.', 'Does this still work on an old phone?', 'Make that simpler. There are too many steps.', 'Name these better, I had to read them twice.', 'Good. Commit this.'];
+
+/** The page data of a branch recorded here, invented to agree with what the repo page says of it. */
+function recordedBranch(item, isMain) {
+  const page = gitOnly(item, isMain);
+  const [first, last] = [page.commits[0].at, page.commits.at(-1).at].map(Date.parse);
+  const total = item.prompts;
+  const turns = [...Array(total)].map((_, index) => {
+    const at = first - 3_600_000 + ((last - first) * index) / Math.max(1, total - 1);
+    return {
+      id: `turn-${index + 1}`, number: index + 1, state: 'done', session: `session-${Math.floor(index / 8) + 1}`, source: 'recorded',
+      prompt: SMALL_TALK[index % SMALL_TALK.length], reply: 'Done.',
+      started_at: new Date(at).toISOString(), ended_at: new Date(at + 240_000).toISOString(),
+      tools: {Read: 2}, subagents: [], tests: [], files: [], commits: [], label: 'discussion', under: null, model: null, tokens: null, shared: false,
+    };
+  });
+  const highlights = item.highlights.map(({id, title}, index) => {
+    const turn = turns[Math.floor((index * total) / item.highlights.length)];
+    const [reason, prompt, reply, path] = STORIES[title];
+    Object.assign(turn, {prompt, reply, label: null, tools: {Read: 4, Edit: 1}, files: [{
+      path, old_path: null, status: 'added', added: 2, removed: 0, omitted: null, credit: 'agent', diff: `@@ -0,0 +1,2 @@\n+// ${title}\n+// Invented for the sample.\n`,
+    }]});
+    const covered = [turn, turns[turn.number]].filter((one) => one && !one.files.length === (one !== turn));
+    return {id, title, reason, turns: covered.map((one) => one.id), signals: [], main: {turn: turn.id, path}, pinned: false, gone: 0, edited: []};
+  });
+  // Each commit goes to the last change made before it.
+  for (const commit of page.commits) {
+    const turn = turns.filter((one) => one.files.length && one.started_at < commit.at).at(-1);
+    if (!turn) continue;
+    turn.commits.push(commit.hash);
+    Object.assign(commit, {turns: [turn.id], files: turn.commits.length === 1 ? turn.files : [], added: turn.commits.length === 1 ? 2 : 0});
+  }
+  return {
+    ...page,
+    branch: {...page.branch, recorded: true},
+    writing: item.summary ? {state: 'current', written_at: page.commits.at(-1).at, covered: total, of: total} : {state: 'none', of: total},
+    summary: item.summary, highlights, turns,
+  };
+}
+
 /** The page data of a branch known only from git and a teammate's shared file. */
 function sharedBranch(item) {
   const page = gitOnly(item, false);
@@ -191,10 +242,15 @@ function sharedBranch(item) {
 }
 
 async function sampleBranch(id, state) {
-  if (id === BRANCHES[0].id) return (await import('./sample-data.json')).default;
+  if (id === BRANCHES[0].id) {
+    // Node wants the file's type named, and Vite's dev server refuses it.
+    const file = import.meta.env ? import('./sample-data.json') : import(/* @vite-ignore */ './sample-data.json', {with: {type: 'json'}});
+    return (await file).default;
+  }
   const {main, branches} = sampleRepo(365, state);
   const found = id === 'main' ? main : branches.find((item) => item.id === id);
   if (!found) throw new LoadError(`There is no branch called ${id} here.`, 404);
+  if (found.recorded && found.prompts) return recordedBranch(found, id === 'main');
   if (found.shared) return sharedBranch(found);
   return gitOnly(found, id === 'main');
 }

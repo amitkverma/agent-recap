@@ -5,6 +5,7 @@ import {HStack} from '@astryxdesign/core/HStack';
 import {Link} from '@astryxdesign/core/Link';
 import {Text} from '@astryxdesign/core/Text';
 import {BranchScreen} from './BranchScreen.jsx';
+import {Header, isHelpOpen} from './Help.jsx';
 import {Notice, Path} from './parts.jsx';
 import {RepoPage} from './RepoPage.jsx';
 import {buildArchive, dataProblem} from './lib/archive.js';
@@ -60,7 +61,7 @@ function useAnswer(loader, url) {
 function NoticeScreen({name, isArrival, isBusy = false, ...notice}) {
   useEffect(() => {
     const onKeyDown = (event) => {
-      if (event.key === 'Escape' && !event.defaultPrevented) window.location.hash = REPO_HREF;
+      if (event.key === 'Escape' && !event.defaultPrevented && !isHelpOpen()) window.location.hash = REPO_HREF;
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
@@ -85,6 +86,15 @@ function branchProblem({data, error}) {
 }
 
 export default function App() {
+  return (
+    <>
+      <Header />
+      <Pages />
+    </>
+  );
+}
+
+function Pages() {
   const [hash, setHash] = useState(window.location.hash);
   const route = useMemo(() => parseRoute(hash), [hash]);
   const [view] = useState(savedView);

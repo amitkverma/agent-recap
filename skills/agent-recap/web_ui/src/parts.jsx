@@ -50,10 +50,14 @@ export function Notice({title, detail, path, children}) {
   );
 }
 
-export function Panel({title, children}) {
+/** `hint` says what the part is for, in one plain sentence. */
+export function Panel({title, hint, children}) {
   return (
     <VStack gap={2} as="section">
-      <Heading level={2}>{title}</Heading>
+      <VStack gap={0.5}>
+        <Heading level={2}>{title}</Heading>
+        {hint ? <Text color="secondary" display="block">{hint}</Text> : null}
+      </VStack>
       {children}
     </VStack>
   );
@@ -195,18 +199,20 @@ export function PromptRefs({turns}) {
   );
 }
 
-/** Signals in words, each with the prompts it was seen in. */
-export function Signals({signals, says = true}) {
+/** Signals in words, each with the prompts it was seen in unless `isShort`. */
+export function Signals({signals, says = true, isShort = false}) {
   if (!signals.length) return null;
   return (
     <ul className="signals">
       {signals.map((signal) => (
         <li key={signal.kind}>
           <Token size="sm" color={signal.color} label={signal.text} />
-          <Text type="supporting">
-            <PromptRefs turns={signal.turns} />
-            {says && !signal.recorded ? " · agent's reading" : ''}
-          </Text>
+          {isShort && signal.recorded ? null : (
+            <Text type="supporting">
+              {isShort ? null : <PromptRefs turns={signal.turns} />}
+              {says && !signal.recorded ? `${isShort ? '' : ' · '}agent's reading` : ''}
+            </Text>
+          )}
         </li>
       ))}
     </ul>

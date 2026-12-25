@@ -169,7 +169,7 @@ export function missingDiffReason(file, commit) {
 /** How an interrupted Turn ended, or '' for any other. Only `ended_by` proves the user stopped it. */
 export function endText(turn) {
   if (turn.state !== 'interrupted') return '';
-  return turn.ended_by === 'user' ? 'Stopped by the user' : 'Ended before finishing';
+  return turn.ended_by === 'user' ? 'You stopped it' : 'Ended before finishing';
 }
 
 const EDIT_TOOLS = ['Edit', 'MultiEdit', 'Write', 'NotebookEdit'];

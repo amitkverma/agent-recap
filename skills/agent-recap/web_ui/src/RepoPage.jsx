@@ -12,7 +12,8 @@ import {TextInput} from '@astryxdesign/core/TextInput';
 import {Token} from '@astryxdesign/core/Token';
 import {VStack} from '@astryxdesign/core/VStack';
 import {count, formatDate, formatNumber} from './lib/format.js';
-import {builtText, countsText, filterBranches, lastPeriod, noMatchText, olderText, PERIODS, periodName, repoNotices} from './lib/repo.js';
+import {builtText, countsText, featuredBranch, filterBranches, lastPeriod, noMatchText, olderText, PERIODS, periodName, repoNotices} from './lib/repo.js';
+import {Command, Intro} from './Help.jsx';
 import {Panel} from './parts.jsx';
 import {RepoTimeline} from './RepoTimeline.jsx';
 
@@ -51,6 +52,46 @@ function BranchRow({branch}) {
   );
 }
 
+/** The branch most people came for, so nobody has to read the timeline to start. */
+function Featured({title, branch}) {
+  const {summary, highlights} = branch;
+  return (
+    <section className="featured" aria-labelledby="featured-title">
+      <VStack gap={3}>
+        <VStack gap={1}>
+          <Text type="supporting" display="block" id="featured-title">{title}</Text>
+          <HStack gap={2} align="center" wrap="wrap">
+            <Heading level={2} className="branch-name">{branch.name}</Heading>
+            <Token size="sm" color={COLORS[branch.status] || 'gray'} label={branch.statusText} />
+          </HStack>
+        </VStack>
+        {summary ? <Text display="block" className="written">{summary}</Text> : !branch.recorded ? null : (
+          <VStack gap={2}>
+            <Text display="block" className="written">This branch has no summary yet. To get one, type this in Claude Code while on the branch:</Text>
+            <Command text="/agent-recap" />
+          </VStack>
+        )}
+        <HStack gap={3} align="center" wrap="wrap">
+          <Button variant="primary" label={summary ? 'Read its story' : 'Open branch'} href={branch.href} />
+          <Text type="supporting">{[branch.recordedText, branch.activeText].join(' · ')}</Text>
+        </HStack>
+      </VStack>
+      {highlights.length ? (
+        <VStack gap={1}>
+          <Text type="supporting" display="block">Highlights</Text>
+          <ol className="featured-highlights">
+            {highlights.map((highlight) => (
+              <li key={highlight.id}>
+                <a href={highlight.href}><span className="moment-number" aria-hidden="true">{highlight.number}</span>{highlight.title}</a>
+              </li>
+            ))}
+          </ol>
+        </VStack>
+      ) : null}
+    </section>
+  );
+}
+
 function BranchList({repo, list, onList}) {
   const {branches, statuses} = repo;
   const {query, isLong} = list;
@@ -67,7 +108,7 @@ function BranchList({repo, list, onList}) {
   }, [isLong]);
   const isFiltered = Boolean(query.trim()) || status !== 'all';
   return (
-    <Panel title="Branches">
+    <Panel title="All branches" hint="Every branch active in this period. Select one to open it.">
       <HStack gap={4} align="center" wrap="wrap" className="list-controls">
         <TextInput
           ref={search}
@@ -117,6 +158,7 @@ function RepoBody({repo, list, onList, onDays}) {
   const isEmpty = notices.some((notice) => notice.kind === 'empty');
   const longer = PERIODS.find((days) => days > repo.days);
   const older = olderText(repo);
+  const featured = featuredBranch(repo);
   return (
     <>
       {notices.map((notice) => (
@@ -130,10 +172,15 @@ function RepoBody({repo, list, onList, onDays}) {
               focusOn(TITLE_ID);
               onDays(longer);
             }} />
-            : undefined}
+            : notice.kind === 'unrecorded' ? <Command text="/agent-recap" /> : undefined}
         />
       ))}
-      {isEmpty ? null : <RepoTimeline repo={repo} />}
+      {featured ? <Featured {...featured} /> : null}
+      {isEmpty ? null : (
+        <Panel title="Timeline" hint="Each line is a branch, from where it left the main branch to where it merged back. The numbers are its highlights. Select a line or a number to open it.">
+          <RepoTimeline repo={repo} />
+        </Panel>
+      )}
       {repo.branches.length ? <BranchList repo={repo} list={list} onList={onList} /> : null}
       {!repo.branches.length && !isEmpty && !older ? (
         <Text display="block">No other branch was active in {lastPeriod(repo.days)}.</Text>
@@ -203,6 +250,7 @@ export function RepoPage({repo, name, days, onDays, problem, onRetry, list, onLi
               {PERIODS.map((period) => <SegmentedControlItem key={period} value={String(period)} label={periodName(period)} />)}
             </SegmentedControl>
           </HStack>
+          <Intro page="repo" />
           {repo ? <RepoBody repo={repo} list={list} onList={onList} onDays={onDays} /> : null}
           {problem ? (
             <Banner

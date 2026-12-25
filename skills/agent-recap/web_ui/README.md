@@ -40,10 +40,14 @@ A teammate's branch has no recording here. When they committed a shared file, `b
 
 ## Keys
 
-Escape goes up one level: from a prompt or highlight to its branch, and from a branch to the repo.
+`?` opens the help, and the pages' own keys rest while it is open. Escape goes up one level: from a prompt or highlight to its branch, and from a branch to the repo.
 
 - **Repo:** in the timeline, the arrow keys move between lines and Enter opens one. Home and End work too.
 - **Branch:** left and right move through the prompts, and Enter opens one. On a highlight's page, on a branch that has only shared highlights, or with a highlight's bar focused in the timeline, they move through the highlights instead. Home and End work inside the timeline.
+
+## Finding the way
+
+`src/Help.jsx` has the bar on top, the help, and the box for a first visit, which stays away once closed (`localStorage`). Their words are in `src/lib/help.js`; keep its commands in step with `../SKILL.md`. Every recorded sample branch opens with prompts and highlights that agree with the repo page, and a test checks it.
 
 ## The repo's timeline
 

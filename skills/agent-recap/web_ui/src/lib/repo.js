@@ -152,6 +152,15 @@ export function buildRepo(data) {
   };
 }
 
+/** The branch most people came for: the one checked out, or else the latest with a summary. */
+export function featuredBranch({branches}) {
+  const current = branches.find((branch) => branch.current);
+  if (current) return {title: 'Your current branch', branch: current};
+  const [latest] = branches.filter((branch) => branch.summary && known(branch.ended_at))
+    .sort((a, b) => time(b.ended_at) - time(a.ended_at));
+  return latest ? {title: 'Latest write-up', branch: latest} : null;
+}
+
 /** What stands out about the whole repo and would otherwise look like a fault. */
 export function repoNotices({recorded, main, branches, days, releases}) {
   const hasMainWork = Boolean(main?.commits.length || main?.prompts || main?.highlights.length || releases.length);
@@ -174,7 +183,7 @@ export function repoNotices({recorded, main, branches, days, releases}) {
     notices.push({
       kind: 'unrecorded',
       title: recorded === false ? 'Nothing here has been recorded yet' : `Nothing was recorded in ${lastPeriod(days)}`,
-      detail: `This is what git knows${branches.some((branch) => branch.shared) ? ' and what shared files say' : ''}. Run /agent-recap in Claude Code to record the prompts behind new work.`,
+      detail: `This is what git knows${branches.some((branch) => branch.shared) ? ' and what shared files say' : ''}. Type /agent-recap in Claude Code to see the prompts behind the work. It asks before recording, and brings in past sessions it can still find.`,
     });
   }
   return notices;

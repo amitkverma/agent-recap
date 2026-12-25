@@ -185,6 +185,8 @@ export function Timeline({archive, selected, highlight, lastHighlight, inView, i
     ? `Highlight ${highlight.number} of ${highlights.length} · ${highlight.title}`
     : cards ? `Prompt ${turn.number} of ${archive.turns.length}` : describe(turn);
 
+  const target = highlight ? null : turn;
+
   const kinds = useMemo(() => {
     const present = new Set(archive.turns.map(pointKind));
     if (highlights.length) present.add('highlight');
@@ -201,13 +203,12 @@ export function Timeline({archive, selected, highlight, lastHighlight, inView, i
         <IconButton size="sm" label={`Select previous ${step.noun}`} icon={<Icon icon="chevronLeft" />} isDisabled={step.index <= 0} onClick={() => step.go(step.index - 1)} />
         <IconButton size="sm" label={`Select next ${step.noun}`} icon={<Icon icon="chevronRight" />} isDisabled={step.index >= step.length - 1} onClick={() => step.go(step.index + 1)} />
         <span className="preview">{hovered || current}</span>
-        <HStack gap={2} className="toggles">
+        <HStack gap={2} align="center" wrap="wrap" className="toggles">
+          {target && !isOpenPage ? <Button size="sm" label={`Open prompt ${target.number}`} href={target.href}>Open prompt</Button> : null}
           {cards ? null : (
-            <HStack className="narrow-only">
-              <Button size="sm" label="Key" aria-expanded={isKeyShown} onClick={() => setKeyShown(!isKeyShown)} />
-            </HStack>
+            <Button size="sm" variant="ghost" label={isKeyShown ? 'Hide key' : 'Explain marks'} aria-expanded={isKeyShown} onClick={() => setKeyShown(!isKeyShown)} />
           )}
-          <Button size="sm" label={cards ? 'Hide prompts' : 'Show prompts'} aria-expanded={cards} onClick={() => onCards(!cards)} />
+          <Button size="sm" label={cards ? 'Show as marks' : 'Show as text'} aria-expanded={cards} onClick={() => onCards(!cards)} />
         </HStack>
       </HStack>
       <section className="scroller" ref={scroller}>

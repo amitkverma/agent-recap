@@ -67,7 +67,7 @@ test('keeps what is left of a highlight, and drops one with no prompts left', ()
   assert.deepEqual(highlights.map((highlight) => highlight.id), ['part']);
   assert.match(goneText(highlights[0]), /^1 of its prompts is no longer/);
   // The fact stays even when its prompt can't be linked.
-  assert.deepEqual(highlights[0].signals.map(({text, turns}) => [text, turns.length]), [['Stopped by the user', 0]]);
+  assert.deepEqual(highlights[0].signals.map(({text, turns}) => [text, turns.length]), [['You stopped it', 0]]);
   assert.match(mainChange(highlights[0]).reason, /no longer part/);
   assert.deepEqual([intent[0].text, intent[0].turns, intent[0].gone], ['Lost its prompts', [], 1]);
 });
@@ -78,8 +78,8 @@ test('puts signals in words, once per kind, and marks which one is a judgement',
     highlights: [{id: 'a', title: 'A', turns: ['t1', 't2', 't3', 't4', 't5', 't6', 't7'], signals: kinds.map((kind, index) => ({kind, turn: `t${index + 1}`}))}],
   });
   assert.deepEqual(highlight.signals.map(({text, recorded, turns}) => [text, recorded, turns.map((turn) => turn.number)]), [
-    ['Stopped by the user', true, [4, 6]],
-    ['User corrected the agent', false, [3]],
+    ['You stopped it', true, [4, 6]],
+    ['You corrected the agent', false, [3]],
     ['The last test run failed', true, [5]],
     ['Tests failed, then passed', true, [2]],
     ['Large change', true, [1]],
@@ -149,7 +149,7 @@ test('marks text the user changed, and takes older data as unchanged', () => {
   const {highlights} = branchOf(4, {
     highlights: [undefined, ['title'], ['reason'], ['reason', 'title']].map((edited, index) => ({id: `h${index}`, title: 'H', turns: [`t${index + 1}`], edited})),
   });
-  assert.deepEqual(highlights.map(editedText), ['', 'title changed by the user', 'reason changed by the user', 'title and reason changed by the user']);
+  assert.deepEqual(highlights.map(editedText), ['', 'title changed by you', 'reason changed by you', 'title and reason changed by you']);
   assert.match(highlightAuthor(highlights[0]), /^The title and reason are an agent's/);
   assert.match(highlightAuthor(highlights[1]), /The reason is an agent's/);
   assert.match(highlightAuthor(highlights[2]), /The title is an agent's/);
@@ -161,11 +161,11 @@ test("dates the user's summary by their change, and says when later prompts pass
   const summary_at = '2026-11-03T12:00:00Z';
   const text = (writing, summary = 'S') => authorText({writing: {written_at, ...writing}, summary});
   assert.match(text({}), /^Written by an agent .*, Nov 9, /);
-  assert.match(text({edited: true, summary_at, summary_behind: 0}), /^The user changed the summary, Nov 3, [^.]*\. An agent wrote the rest .*Nov 9, /);
+  assert.match(text({edited: true, summary_at, summary_behind: 0}), /^You changed the summary, Nov 3, [^.]*\. An agent wrote the rest .*Nov 9, /);
   assert.match(text({edited: true, summary_at, summary_behind: 1}), /1 later prompt isn't reflected in it\./);
   assert.match(text({edited: true, summary_at, summary_behind: 3}), /3 later prompts aren't reflected in it\./);
   // Older data has neither field. The agent's date must not stand in for the user's.
-  assert.match(text({edited: true}), /^The user changed the summary\. An agent/);
+  assert.match(text({edited: true}), /^You changed the summary\. An agent/);
   assert.match(text({edited: true}, ''), /^Written by an agent/);
 });
 
@@ -174,7 +174,7 @@ test('says the user stopped a prompt only for that signal', () => {
     highlights: [{id: 'a', title: 'A', turns: ['t1', 't2'], signals: [{kind: 'ended_early', turn: 't1'}, {kind: 'stopped', turn: 't2'}]}],
   });
   assert.deepEqual(signals.map(({text, recorded, turns}) => [text, recorded, turns[0].id]), [
-    ['Stopped by the user', true, 't2'], ['Ended before finishing', true, 't1'],
+    ['You stopped it', true, 't2'], ['Ended before finishing', true, 't1'],
   ]);
 });
 

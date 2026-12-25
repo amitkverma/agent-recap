@@ -64,7 +64,7 @@ For another branch, add `--branch NAME` here and in step 3. It prints one line o
 python3 "$SKILL_DIR/recap" open
 ```
 
-This keeps running, so start it in the background. It builds the page data, prints `Recap at http://127.0.0.1:<port>/` and opens the browser. Give the user that address, and tell them the page is only reachable while the program runs. If it exits with an error instead, report the message.
+This keeps running, so start it in the background. It builds the page data, prints `Recap at http://127.0.0.1:<port>/` and opens the browser. Give the user that address, and tell them the page is only reachable while the program runs. The first time, add that the highlights are the place to start, and that "How it works" at the top right lists what else they can ask for. If it exits with an error instead, report the message.
 
 On a branch it opens that branch's page. On the main branch, or with no branch checked out, it opens the repo page, which links to every recent branch.
 

@@ -1,14 +1,16 @@
 import {Banner} from '@astryxdesign/core/Banner';
 import {Heading} from '@astryxdesign/core/Heading';
 import {HStack} from '@astryxdesign/core/HStack';
+import {Icon} from '@astryxdesign/core/Icon';
 import {Link} from '@astryxdesign/core/Link';
 import {Text} from '@astryxdesign/core/Text';
 import {Token} from '@astryxdesign/core/Token';
 import {VStack} from '@astryxdesign/core/VStack';
 import {noCommitFilesReason, noCommitsReason, noPromptsNotice, periodText, totals} from './lib/archive.js';
 import {count, formatDays, formatMoment, formatNumber, formatRange} from './lib/format.js';
-import {authorText, editedText, writingStatus} from './lib/highlights.js';
+import {authorText, editedText, turnsText, writingStatus} from './lib/highlights.js';
 import {alsoShared, commitsText, ownPromptsText, sharedFacts, sharedNote} from './lib/shared.js';
+import {Command, Intro} from './Help.jsx';
 import {Changes, FileList, Fold, Panel, Path, PromptLinks, PromptRefs, Signals} from './parts.jsx';
 
 const OVERVIEW_LIMIT = 8;
@@ -138,17 +140,16 @@ function WritingNote({archive, status}) {
     );
   }
   return (
-    <VStack gap={1}>
+    <VStack gap={3}>
+      {status.state === 'none' ? null : <Text type="supporting" display="block" className="written">{authorText(archive)}</Text>}
       {status.state === 'current' ? null : (
-        <HStack gap={2} align="center" wrap="wrap">
-          <Token size="sm" color={status.state === 'behind' ? 'yellow' : 'gray'} label={status.text} />
-          <Text type="supporting">{status.detail}</Text>
-        </HStack>
-      )}
-      {status.state === 'none' ? null : (
-        <Text type="supporting" display="block">
-          {authorText(archive)} Stops, test results and change sizes are recorded facts.
-        </Text>
+        <section className="todo">
+          <VStack gap={0.5}>
+            <Text display="block" weight="semibold">{status.text}</Text>
+            <Text type="supporting" display="block">{status.detail}</Text>
+          </VStack>
+          {archive.writing.of === 0 ? null : <Command text="/agent-recap" />}
+        </section>
       )}
     </VStack>
   );
@@ -156,7 +157,7 @@ function WritingNote({archive, status}) {
 
 function Intent({items, isShared}) {
   return (
-    <Panel title="Intent">
+    <Panel title="Intent" hint="What this branch set out to do.">
       <ul className="overview">
         {items.map((item, index) => (
           <li key={index}>
@@ -173,31 +174,32 @@ function Intent({items, isShared}) {
 
 function Highlights({highlights, isShared}) {
   return (
-    <Panel title="Highlights">
+    <Panel title="Highlights" hint={highlights.length ? 'The decisions and turning points. Open one for the conversation and code behind it.' : undefined}>
       {highlights.length ? (
         <ol className="rows plain">
           {highlights.map((highlight) => (
-            <li key={highlight.id} className="moment">
+            <li key={highlight.id} className="moment opens">
               <span className="moment-number" aria-hidden="true">{highlight.number}</span>
               <VStack gap={1}>
                 <HStack gap={2} align="center" wrap="wrap">
                   <Heading level={3}>
-                    <Link type="inherit" color="primary" href={highlight.href}>{highlight.title}</Link>
+                    <Link type="inherit" color="primary" isStandalone href={highlight.href} className="moment-link">{highlight.title}</Link>
                   </Heading>
-                  {highlight.pinned ? <Token size="sm" color="gray" label="Pinned by the user" /> : null}
+                  {highlight.pinned ? <Token size="sm" color="gray" label="Pinned by you" /> : null}
                 </HStack>
                 {highlight.reason ? <Text display="block">{highlight.reason}</Text> : null}
                 {isShared ? (
                   <Text type="supporting" display="block">{[...sharedFacts(highlight), commitsText(highlight)].join(' · ')}</Text>
                 ) : (
                   <Text type="supporting" display="block">
-                    <PromptRefs turns={highlight.turns} />
+                    {turnsText(highlight.turns)}
                     {` · ${formatDays(highlight.turns[0].started_at, highlight.turns.at(-1).started_at)}`}
                     {highlight.edited.length ? ` · ${editedText(highlight)}` : ''}
                   </Text>
                 )}
-                <Signals signals={highlight.signals} />
+                <Signals signals={highlight.signals} isShort />
               </VStack>
+              <Icon icon="chevronRight" size="sm" />
             </li>
           ))}
         </ol>
@@ -228,7 +230,7 @@ function CommitTitles({commits, onReveal}) {
 function Commits({archive, open, onToggle}) {
   return (
     <VStack gap={6}>
-      <Panel title="Commits">
+      <Panel title="Commits" hint={archive.commits.length ? `Open one to see its ${archive.turns.length ? 'prompts and ' : ''}files.` : undefined}>
         {archive.commits.length ? null : <Text color="secondary" display="block">{noCommitsReason(archive)}</Text>}
         <Story archive={archive} open={open} onToggle={onToggle} />
       </Panel>
@@ -239,6 +241,22 @@ function Commits({archive, open, onToggle}) {
       ) : null}
       {archive.generatedAt ? <Text type="supporting">Built {formatMoment(archive.generatedAt)}</Text> : null}
     </VStack>
+  );
+}
+
+/** Why there is no story here, and what to do about it. */
+function Unrecorded({notice, canRecord}) {
+  if (!canRecord) return <Banner status="info" title={notice.title} description={notice.detail || undefined} />;
+  return (
+    <section className="todo">
+      <VStack gap={0.5}>
+        <Text display="block" weight="semibold">{notice.title}</Text>
+        <Text type="supporting" display="block">
+          {notice.detail} To see the prompts behind a branch, type this in Claude Code. It asks before recording, and brings in past sessions it can still find.
+        </Text>
+      </VStack>
+      <Command text="/agent-recap" />
+    </section>
   );
 }
 
@@ -273,22 +291,25 @@ export function BranchPage({archive, open, onToggle, onReveal, missingTarget}) {
 
   if (!isWritten) {
     return (
+      <VStack gap={6}>
+      <Intro page="branch" />
       <section className="columns">
         <VStack gap={6}>
           {head}
           {status ? <WritingNote archive={archive} status={status} /> : null}
           {stats}
           {missing}
-          {notice ? <Banner status="info" title={notice.title} description={notice.detail || undefined} /> : recovered}
-          {titles}
+          {notice ? <Unrecorded notice={notice} canRecord={!branch.recorded} /> : recovered}
         </VStack>
         <Commits archive={archive} open={open} onToggle={onToggle} />
       </section>
+      </VStack>
     );
   }
   // The story in words comes first. Counts and commits follow, for those who want them.
   return (
     <VStack gap={8}>
+      <Intro page="branch" />
       <section className="columns">
         <VStack gap={6}>
           {head}

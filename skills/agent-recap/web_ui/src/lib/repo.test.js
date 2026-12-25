@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {sampleRepo} from '../sample-repo.js';
+import {loadSample, sampleRepo} from '../sample-repo.js';
+import {buildArchive} from './archive.js';
 import {
   agoText,
   buildRepo,
@@ -8,6 +9,7 @@ import {
   describeMain,
   describeBranch,
   describeMark,
+  featuredBranch,
   fetchedText,
   filterBranches,
   mainText,
@@ -246,4 +248,23 @@ test("doesn't call shared text something git knows", () => {
 test('says what was looked for when nothing matches', () => {
   assert.equal(noMatchText({query: ' x ', status: 'all'}), 'No branch matches “x”.');
   assert.equal(noMatchText({query: 'x', status: 'quiet'}), 'No quiet branch matches “x”.');
+});
+
+test('every highlight and prompt count in the sample repo leads to a page that has them', async () => {
+  const repo = build('', 30);
+  for (const item of [repo.main, ...repo.branches]) {
+    const page = buildArchive(await loadSample(`./branch.json?id=${encodeURIComponent(item.id)}`), item.id);
+    for (const highlight of item.highlights) assert.ok(page.highlightById.has(highlight.id), `${item.id}: ${highlight.title}`);
+    if (item.recorded) assert.equal(page.turns.length, item.prompts, item.id);
+  }
+});
+
+test('offers the current branch as the place to start, or else the latest one with something to read', () => {
+  assert.deepEqual([featuredBranch(build()).title, featuredBranch(build()).branch.name], ['Your current branch', 'feature/photo-sizes']);
+  const others = build();
+  others.branches = others.branches.filter((branch) => !branch.current);
+  assert.equal(featuredBranch(others).branch.name, 'feature/map-view');
+  assert.equal(featuredBranch(others).title, 'Latest write-up');
+  assert.equal(featuredBranch(build('unrecorded')).branch.name, 'feature/photo-sizes');
+  assert.equal(featuredBranch(build('only-main')), null);
 });

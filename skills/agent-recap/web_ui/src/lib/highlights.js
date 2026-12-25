@@ -32,9 +32,9 @@ export const turnsText = (turns) =>
 
 // `recorded` is false for the one signal the agent judges. The program works out the rest.
 const SIGNALS = {
-  stopped: {text: 'Stopped by the user', color: 'orange', recorded: true},
+  stopped: {text: 'You stopped it', color: 'orange', recorded: true},
   ended_early: {text: 'Ended before finishing', color: 'orange', recorded: true},
-  corrected: {text: 'User corrected the agent', color: 'purple', recorded: false},
+  corrected: {text: 'You corrected the agent', color: 'purple', recorded: false},
   tests_failing: {text: 'The last test run failed', color: 'red', recorded: true},
   tests_fixed: {text: 'Tests failed, then passed', color: 'green', recorded: true},
   large_change: {text: 'Large change', color: 'gray', recorded: true},
@@ -159,24 +159,24 @@ export function authorText({writing, summary}) {
   const changed = formatMoment(writing.summary_at);
   const behind = writing.summary_behind;
   return [
-    `The user changed the summary${changed ? `, ${changed}` : ''}.`,
+    `You changed the summary${changed ? `, ${changed}` : ''}.`,
     behind > 0 && `${count(behind, 'later prompt')} ${behind === 1 ? "isn't" : "aren't"} reflected in it.`,
     `An agent wrote the rest ${agent}`,
   ].filter(Boolean).join(' ');
 }
 
-/** What the user changed in a highlight, such as "title changed by the user", or ''. */
+/** What the user changed in a highlight, such as "title changed by you", or ''. */
 export function editedText({edited}) {
   const parts = ['title', 'reason'].filter((part) => edited.includes(part));
-  return parts.length ? `${parts.join(' and ')} changed by the user` : '';
+  return parts.length ? `${parts.join(' and ')} changed by you` : '';
 }
 
 /** Whose words a highlight's title and reason are. */
 export function highlightAuthor({edited}) {
   const [title, reason] = [edited.includes('title'), edited.includes('reason')];
-  if (title && reason) return 'The user changed the title and reason.';
-  if (title) return "The user changed the title. The reason is an agent's reading of the recording.";
-  if (reason) return "The user changed the reason. The title is an agent's reading of the recording.";
+  if (title && reason) return 'You changed the title and reason.';
+  if (title) return "You changed the title. The reason is an agent's reading of the recording.";
+  if (reason) return "You changed the reason. The title is an agent's reading of the recording.";
   return "The title and reason are an agent's reading of the recording.";
 }
 

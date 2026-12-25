@@ -148,7 +148,7 @@ export function HighlightPage({archive, highlight, isOldLink, onStep}) {
         <HighlightPath archive={archive} highlight={highlight} onStep={onStep} />
         <HStack gap={3} align="center" wrap="wrap">
           <Heading level={1} id="page-title" tabIndex={-1} className="written">{highlight.title}</Heading>
-          {highlight.pinned ? <Token size="sm" color="gray" label="Pinned by the user" /> : null}
+          {highlight.pinned ? <Token size="sm" color="gray" label="Pinned by you" /> : null}
         </HStack>
         {highlight.reason ? <Text size="lg" as="p" display="block" className="written">{highlight.reason}</Text> : null}
         <Text type="supporting" display="block">

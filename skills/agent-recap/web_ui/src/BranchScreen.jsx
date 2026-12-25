@@ -3,6 +3,7 @@ import {AppShell} from '@astryxdesign/core/AppShell';
 import {Link} from '@astryxdesign/core/Link';
 import {VisuallyHidden} from '@astryxdesign/core/VisuallyHidden';
 import {BranchPage} from './BranchPage.jsx';
+import {isHelpOpen} from './Help.jsx';
 import {HighlightPage} from './HighlightPage.jsx';
 import {Notice, Path} from './parts.jsx';
 import {PromptPage} from './PromptPage.jsx';
@@ -110,7 +111,7 @@ export function BranchScreen({archive, route, isArrival, memory}) {
 
   useEffect(() => {
     const onKeyDown = (event) => {
-      if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      if (event.defaultPrevented || isHelpOpen() || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
       if (event.key === 'Escape') {
         if (cards) setCards(false);
         else window.location.hash = route.page === 'branch' ? REPO_HREF : archive.href;

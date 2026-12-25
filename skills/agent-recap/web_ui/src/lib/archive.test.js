@@ -93,18 +93,18 @@ test('says why nothing is shown', () => {
 
   const turn = {files: [], state: 'done', source: 'live', reply: null};
   assert.match(noFilesReason({...turn, state: 'interrupted'}), /^Ended before finishing, and no file changes/);
-  assert.match(noFilesReason({...turn, state: 'interrupted', ended_by: 'user'}), /^Stopped by the user, and/);
+  assert.match(noFilesReason({...turn, state: 'interrupted', ended_by: 'user'}), /^You stopped it, and/);
   assert.match(noFilesReason({...turn, state: 'open'}), /not finished/);
   assert.match(noFilesReason({...turn, source: 'recovered'}), /some may be missing/);
   assert.equal(noFilesReason({...turn, files: [file]}), '');
   assert.match(noReplyReason({...turn, state: 'interrupted'}), /^Ended before finishing/);
-  assert.match(noReplyReason({...turn, state: 'interrupted', ended_by: 'user'}), /^Stopped by the user/);
+  assert.match(noReplyReason({...turn, state: 'interrupted', ended_by: 'user'}), /^You stopped it/);
   assert.equal(noReplyReason({...turn, reply: 'Done.'}), '');
 });
 
 test('says the user stopped a prompt only when that was recorded', () => {
   const {turnById} = buildArchive(sample());
-  assert.equal(endText(turnById.get('turn-05')), 'Stopped by the user');
+  assert.equal(endText(turnById.get('turn-05')), 'You stopped it');
   assert.equal(endText(turnById.get('turn-07')), 'Ended before finishing');
   assert.equal(endText(turnById.get('turn-01')), '');
 });

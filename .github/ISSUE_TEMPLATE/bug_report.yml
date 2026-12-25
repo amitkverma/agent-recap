@@ -31,6 +31,6 @@ body:
     id: install
     attributes:
       label: How did you install it?
-      options: [skills CLI, Claude Code plugin, From a clone]
+      options: [skills CLI, From a clone]
     validations:
       required: true

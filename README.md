@@ -14,17 +14,10 @@ You need Python 3.9 or newer, git, and macOS or Linux. There is nothing else to 
 
 ## Install
 
-**With the [skills CLI](https://github.com/vercel-labs/skills):**
+With the [skills CLI](https://github.com/vercel-labs/skills):
 
 ```bash
 npx skills add amitkverma/agent-recap
-```
-
-**As a Claude Code plugin:**
-
-```
-/plugin marketplace add amitkverma/agent-recap
-/plugin install agent-recap@amit-agent-recap
 ```
 
 Installing does not start any recording.

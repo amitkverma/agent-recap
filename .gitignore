@@ -13,8 +13,8 @@ __pycache__/
 node_modules/
 dist/
 
-# Third-party skills installed for local development. skills-lock.json pins them;
-# committing the copies would ship them alongside agent-recap.
+# Third-party skills installed for local development. Committing the copies would
+# ship them alongside agent-recap.
 /.agents/
 /.claude/
 

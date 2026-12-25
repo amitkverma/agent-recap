@@ -22,7 +22,7 @@ function Shape({kind, x, y, width, height}) {
       </>
     );
   }
-  return <rect className="shape-line" x={x} y={y} width={width} height={height} rx={kind === 'outside' ? height / 2 : 6} />;
+  return <rect className="shape-line" x={x} y={y} width={width} height={height} rx={kind === 'outside' ? height / 2 : undefined} />;
 }
 
 function Part({part}) {
@@ -74,7 +74,7 @@ export function Diagram({diagram}) {
             </defs>
             {drawn.groups.map((group) => (
               <g key={group.name} className="group">
-                <rect x={group.x} y={group.y} width={group.width} height={group.height} rx="8" />
+                <rect x={group.x} y={group.y} width={group.width} height={group.height} />
               </g>
             ))}
             {drawn.links.map((link, index) => <path key={index} className="link" d={link.path} markerEnd={`url(#${arrow})`} />)}
@@ -82,7 +82,7 @@ export function Diagram({diagram}) {
             {drawn.groups.map((group) => <text key={group.name} className="group-name" x={group.x + 10} y={group.y + 17}>{group.name}</text>)}
             {drawn.links.map((link, index) => (link.text ? (
               <g key={index}>
-                <rect className="link-back" x={link.x - link.width / 2} y={link.y - 9} width={link.width} height="18" rx="4" />
+                <rect className="link-back" x={link.x - link.width / 2} y={link.y - 9} width={link.width} height="18" />
                 <text className="link-text" textAnchor="middle" x={link.x} y={link.y + 4}>{link.text}</text>
               </g>
             ) : null))}

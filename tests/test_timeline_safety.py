@@ -23,7 +23,7 @@ class Commands(TimelineTest):
 
     def test_what_open_opens(self):
         self.ago(days=3)
-        self.assertEqual(self.opened(), "#/")
+        self.assertEqual(self.opened(), "")
         self.assertEqual(self.opened("--branch", "main"), "#/branch/main")
         self.work("feat/a+b%", "one")
         self.assertEqual(self.opened(), "#/branch/feat%2Fa%2Bb%25")
@@ -32,7 +32,7 @@ class Commands(TimelineTest):
         merged = "feat/a+b%~" + merge[:12]
         self.assertEqual(self.opened("--branch", merged), "#/branch/feat%2Fa%2Bb%25~" + merge[:12])
         self.git("checkout", "-q", "--detach")
-        self.assertEqual(self.opened(), "#/")
+        self.assertEqual(self.opened(), "")
         for unknown in ("none", "main~1", "feat~" + merge[:12], "feat/a+b%~000000000000"):
             with self.assertRaises(SystemExit) as fault:
                 self.opened("--branch", unknown)

@@ -186,12 +186,12 @@ def main(argv=None):
     import urllib.parse
     import gitread
     import serve
-    branch, link = options.branch, "#/"
+    branch, link = options.branch, "#/" if options.overview else ""
     if not branch and not options.overview:
         current = gitread.current_branch(options.repo)
         branch = None if current is None or pagedata.on_main(options.repo, current) else current
     if branch:
-        link += "branch/" + urllib.parse.quote(pagedata.check(store, options.repo, branch), safe="")
+        link = "#/branch/" + urllib.parse.quote(pagedata.check(store, options.repo, branch), safe="")
     return serve.serve(store, options.repo, options.port, not options.no_browser, link)
 
 

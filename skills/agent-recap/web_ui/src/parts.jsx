@@ -40,7 +40,7 @@ export function PathBar({repo, trail, position, previous = null, next = null, on
         {onStep ? (
           <span className="path-steps">
             <IconButton size="sm" label={previous ? `Back to ${previous.name}` : 'Nothing before this'} icon={<Icon icon="chevronLeft" />} isDisabled={!previous} onClick={() => onStep(previous)} />
-            <IconButton size="sm" label={next ? `On to ${next.name}` : 'Nothing after this'} icon={<Icon icon="chevronRight" />} isDisabled={!next} onClick={() => onStep(next)} />
+            <IconButton size="sm" variant={next ? 'primary' : 'secondary'} label={next ? `On to ${next.name}` : 'Nothing after this'} icon={<Icon icon="chevronRight" />} isDisabled={!next} onClick={() => onStep(next)} />
           </span>
         ) : null}
         <Breadcrumbs label="You are here" className="path">
@@ -75,7 +75,7 @@ export function Notice({title, detail, path, children}) {
 /** `hint` says what the part is for, in one plain sentence. */
 export function Panel({title, hint, children}) {
   return (
-    <VStack gap={2} as="section">
+    <VStack gap={2} as="section" className="panel">
       <VStack gap={0.5}>
         <Heading level={2}>{title}</Heading>
         {hint ? <Text color="secondary" display="block">{hint}</Text> : null}

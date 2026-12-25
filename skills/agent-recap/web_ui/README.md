@@ -70,4 +70,6 @@ The line at the bottom has one column per prompt. Each highlight is a bar over t
 - What the page shows is worked out in `src/lib/`, which has no React in it and is tested.
 - Astryx puts its own short class names on components, such as `card`. Check a new class in `src/app.css` doesn't match one.
 
+The look is minimal and direct: `src/theme/recapTheme.js` extends Astryx's neutral theme and holds every colour, font, corner and outline, for light and dark. Run `npm run theme` after changing it; the other files in that folder are generated.
+
 `AGENTS.md` holds the Astryx conventions.

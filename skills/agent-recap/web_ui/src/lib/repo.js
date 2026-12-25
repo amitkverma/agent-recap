@@ -161,6 +161,9 @@ export function featuredBranch({branches}) {
   return latest ? {title: 'Latest write-up', branch: latest} : null;
 }
 
+/** The page to open on when no link says which: what the featured branch must do. Null without one. */
+export const firstHref = (repo) => featuredBranch(repo)?.branch.href ?? null;
+
 /** What stands out about the whole repo and would otherwise look like a fault. */
 export function repoNotices({recorded, main, branches, days, releases}) {
   const hasMainWork = Boolean(main?.commits.length || main?.prompts || main?.highlights.length || releases.length);

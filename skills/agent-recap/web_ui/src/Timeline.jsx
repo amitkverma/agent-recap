@@ -305,7 +305,7 @@ export function Timeline({archive, selected, highlight, lastHighlight, inView, i
           <SizeButton isSmall={isSmall} onSmall={onSmall} />
         </HStack>
       </HStack>
-      <div className="line" hidden={isSmall}>
+      <div className="steps-line" hidden={isSmall}>
       <Steps archive={archive} step={step} />
       <section className="scroller" ref={scroller}>
         <section className="track" style={{'--turns': archive.turns.length, '--end': hasEnd ? '24px' : '0px'}}>
@@ -389,7 +389,7 @@ export function HighlightStrip({archive, highlight, lastHighlight, inView, isSma
           : <span className="preview">{hovered || (isFiles ? `Last step · ${filesName(archive.counts.files)}` : highlight ? describeShared(highlight) : `${stepText(step)} · Select a highlight to open it`)}</span>}
         <SizeButton isSmall={isSmall} onSmall={onSmall} />
       </HStack>
-      <div className="line" hidden={isSmall}>
+      <div className="steps-line" hidden={isSmall}>
       <Steps archive={archive} step={step} />
       <section className="scroller" ref={scroller}>
         <ol className="track" style={{'--turns': highlights.length}} aria-label="Shared highlights">

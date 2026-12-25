@@ -4,9 +4,13 @@ import {Theme} from '@astryxdesign/core/theme';
 import {neutralTheme} from '@astryxdesign/theme-neutral/built';
 import '@astryxdesign/core/reset.css';
 import '@astryxdesign/core/astryx.css';
-import '@astryxdesign/theme-neutral/theme.css';
+import {recapTheme} from './theme/recap.js';
+import './theme/recap.css';
 import './app.css';
 import App from './App.jsx';
+
+// The built theme leaves out the icons it takes from the one it extends.
+const theme = {...recapTheme, icons: neutralTheme.icons};
 
 /** A fault in one page must say so, not leave the window blank. */
 class Safety extends Component {
@@ -29,7 +33,7 @@ class Safety extends Component {
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>
-    <Theme theme={neutralTheme} mode="system">
+    <Theme theme={theme} mode="system">
       <Safety><App /></Safety>
     </Theme>
   </StrictMode>,

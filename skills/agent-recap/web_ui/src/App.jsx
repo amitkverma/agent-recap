@@ -10,7 +10,7 @@ import {Notice, PathBar} from './parts.jsx';
 import {RepoPage} from './RepoPage.jsx';
 import {buildArchive, dataProblem} from './lib/archive.js';
 import {branchUrl, createLoader, loadJson, repoUrl} from './lib/load.js';
-import {buildRepo, repoProblem} from './lib/repo.js';
+import {buildRepo, firstHref, repoProblem} from './lib/repo.js';
 import {parseRoute, REPO_HREF} from './lib/route.js';
 import {isBranchPage} from './lib/steps.js';
 import {readView, writeView} from './lib/view.js';
@@ -119,6 +119,11 @@ function Pages() {
     () => (branchAnswer.data && !branchIssue ? buildArchive(branchAnswer.data, route.branch) : null),
     [branchAnswer.data, route.branch],
   );
+  // Opened with no link, it starts at what the branch must do. The repo's own page is `#/`.
+  const start = repo && !hash ? firstHref(repo) : null;
+  useEffect(() => {
+    if (start) window.location.replace(start);
+  }, [start]);
   const name = repo?.name || archive?.repo;
   const repoName = useRef('');
   if (name) repoName.current = name;
@@ -167,7 +172,7 @@ function Pages() {
   if (isRepo) {
     return (
       <RepoPage
-        repo={repo}
+        repo={start ? null : repo}
         name={repoName.current}
         days={days}
         onDays={setDays}

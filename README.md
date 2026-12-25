@@ -35,7 +35,7 @@ In Claude Code, inside your repo:
 /agent-recap
 ```
 
-The first time in each repo, it lists what turning on recording would change and asks before doing it. After that, it opens the page for the branch you are on, or the repo page if you are on the main branch.
+The first time in each repo, it lists what turning on recording would change and asks before doing it. After that, it opens the page for the branch you are on, starting with its requirements. On the main branch it opens the latest branch with a write-up. The timeline of every branch is one click up, at the start of the path on top.
 
 The skill only runs when you call it. You can also ask it for another branch, to rename or pin a highlight, to start the text over, to delete recordings, or to turn recording off.
 

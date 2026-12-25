@@ -10,6 +10,7 @@ import {
   describeBranch,
   describeMark,
   featuredBranch,
+  firstHref,
   fetchedText,
   filterBranches,
   mainText,
@@ -267,4 +268,7 @@ test('offers the current branch as the place to start, or else the latest one wi
   assert.equal(featuredBranch(others).title, 'Latest write-up');
   assert.equal(featuredBranch(build('unrecorded')).branch.name, 'feature/photo-sizes');
   assert.equal(featuredBranch(build('only-main')), null);
+  assert.equal(firstHref(build()), '#/branch/feature%2Fphoto-sizes');
+  assert.equal(firstHref(others), '#/branch/feature%2Fmap-view');
+  assert.equal(firstHref(build('only-main')), null);
 });

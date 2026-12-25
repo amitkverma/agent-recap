@@ -39,13 +39,13 @@ html {
   align-items: center;
   min-height: 32px;
   color: var(--color-text-primary);
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
   text-decoration: none;
   white-space: nowrap;
 }
 
 .brand svg {
-  color: var(--color-text-blue);
+  color: var(--color-text-accent);
 }
 
 .brand:focus-visible,
@@ -71,7 +71,7 @@ html {
   display: grid;
   grid-template-columns: 3.4rem minmax(0, 1fr);
   padding: var(--spacing-1) var(--spacing-2);
-  border-inline-start: 3px solid var(--color-border-blue);
+  border-inline-start: var(--border-width-rule) solid var(--color-border-blue);
   background: var(--color-background-muted);
   overflow-wrap: anywhere;
 }
@@ -80,7 +80,7 @@ html {
 
 .said b {
   color: var(--color-text-secondary);
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 
 /* Files that choose what the panel beside them shows */
@@ -112,14 +112,14 @@ html {
   min-height: 26px;
   padding: 2px var(--spacing-2);
   border-radius: var(--radius-inner);
-  background: var(--color-background-blue);
-  color: var(--color-text-blue);
+  background: var(--color-accent-muted);
+  color: var(--color-text-accent);
   overflow-wrap: anywhere;
 }
 
 .chip[aria-pressed='true'] {
-  background: var(--color-text-blue);
-  color: var(--color-background-surface);
+  background: var(--color-accent);
+  color: var(--color-on-accent);
 }
 
 .chip:not([aria-pressed='true']):hover { text-decoration: underline; }
@@ -146,7 +146,7 @@ html {
 .file:hover { background: var(--color-background-muted); }
 
 .file[aria-pressed='true'] {
-  background: var(--color-background-blue);
+  background: var(--color-accent-muted);
 }
 
 .chip:focus-visible,
@@ -225,14 +225,14 @@ html {
   border: var(--border-width) solid var(--color-border-emphasized);
   border-radius: var(--radius-full);
   font-size: var(--font-size-sm);
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
   place-items: center;
 }
 
 .steps .here .step-number {
   border-color: transparent;
-  background: var(--color-text-blue);
-  color: var(--color-background-surface);
+  background: var(--color-accent);
+  color: var(--color-on-accent);
 }
 
 .command {
@@ -296,7 +296,7 @@ html {
   display: grid;
   grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
   gap: var(--spacing-5) var(--spacing-10);
-  border: var(--border-width) solid var(--color-border-emphasized);
+  padding: 0;
 }
 
 .featured-highlights {
@@ -343,7 +343,7 @@ html {
   width: 100%;
   max-width: 1440px;
   margin-inline: auto;
-  padding: var(--spacing-8) var(--spacing-8) var(--spacing-10);
+  padding: var(--spacing-12) var(--spacing-8);
 }
 
 .columns {
@@ -353,8 +353,18 @@ html {
   align-items: start;
 }
 
+/* Larger type for what the branch must do, the first thing read. Two even halves leave it room. */
+.columns.even {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr));
+}
+
+.even .requirements .written {
+  font-size: var(--font-size-lg);
+}
+
 .branch-name {
   font-family: var(--font-family-code);
+  letter-spacing: normal;
 }
 
 .branch-name,
@@ -382,6 +392,12 @@ html {
 .after {
   padding-block-start: var(--spacing-8);
   border-block-start: var(--border-width) solid var(--color-border-emphasized);
+}
+
+/* Space sets the parts of a page apart, with no rule or box. */
+.panel + .panel,
+.featured + .panel {
+  margin-block-start: var(--spacing-4);
 }
 
 /* Highlights in a list */
@@ -426,10 +442,10 @@ html {
   width: 24px;
   height: 24px;
   border-radius: var(--radius-inner);
-  background: var(--color-background-blue);
-  color: var(--color-text-blue);
+  background: var(--color-accent-muted);
+  color: var(--color-text-accent);
   font-size: var(--font-size-sm);
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
   line-height: 1;
   place-items: center;
 }
@@ -452,13 +468,13 @@ html {
 
 .skipped {
   padding-inline-start: var(--spacing-4);
-  border-inline-start: 3px dotted var(--color-border-emphasized);
+  border-inline-start: var(--border-width-rule) dotted var(--color-border-emphasized);
 }
 
 .stat {
   font-family: var(--font-family-code);
   font-size: var(--font-size-xl);
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 
 .added { color: var(--color-text-green); }
@@ -597,8 +613,8 @@ html {
 }
 
 .message {
-  border-inline-start: 3px solid var(--color-border-blue);
-  border-radius: var(--radius-element);
+  border-inline-start: var(--border-width-rule) solid var(--color-border-blue);
+  border-radius: 0 var(--radius-element) var(--radius-element) 0;
 }
 
 /* Section paints its background on an inner box. */
@@ -628,7 +644,7 @@ html {
   grid-template-columns: minmax(0, 1fr);
   gap: var(--spacing-1);
   padding: var(--spacing-2) var(--spacing-8);
-  border-block-start: var(--border-width) solid var(--color-border-emphasized);
+  border-block-start: var(--border-width) solid var(--color-border);
   background: var(--color-background-surface);
 }
 
@@ -721,10 +737,10 @@ html {
   flex: none;
   min-width: 18px;
   border-radius: var(--radius-full);
-  background: var(--color-text-blue);
-  color: var(--color-background-surface);
-  font-size: 11px;
-  font-weight: 600;
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
   line-height: 18px;
   text-align: center;
 }
@@ -732,11 +748,11 @@ html {
 .path-position {
   flex: none;
   padding: 2px var(--spacing-2);
-  border-radius: var(--radius-full);
-  background: var(--color-background-blue);
-  color: var(--color-text-blue);
+  border-radius: var(--radius-inner);
+  background: var(--color-accent-muted);
+  color: var(--color-text-accent);
   font-size: var(--font-size-sm);
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
   white-space: nowrap;
 }
 
@@ -770,9 +786,8 @@ html {
   height: 24px;
   margin-inline: 1px;
   border-radius: var(--radius-inner);
-  /* The blue is see-through in dark mode, and a dashed line can pass behind. */
-  background: linear-gradient(var(--color-background-blue), var(--color-background-blue)) var(--color-background-surface);
-  color: var(--color-text-blue);
+  background: var(--color-accent-muted);
+  color: var(--color-text-accent);
   font-size: var(--font-size-sm);
   line-height: 24px;
   text-decoration: none;
@@ -782,12 +797,12 @@ html {
 
 .span:hover,
 .span.holds {
-  box-shadow: inset 0 0 0 1px currentColor;
+  box-shadow: inset 0 0 0 var(--border-width) currentColor;
 }
 
 .span.open {
-  background: var(--color-text-blue);
-  color: var(--color-background-surface);
+  background: var(--color-accent);
+  color: var(--color-on-accent);
 }
 
 /* Stays in sight while a long bar scrolls past. */
@@ -802,7 +817,7 @@ html {
 .span-number {
   flex: none;
   min-width: 22px;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
   text-align: center;
 }
 
@@ -822,7 +837,7 @@ html {
   grid-row: 1;
   align-self: center;
   margin-inline: 12px;
-  border-block-start: 2px dashed var(--color-border-blue);
+  border-block-start: var(--border-width-rule) dashed var(--color-border-emphasized);
 }
 
 /* Zoomed out: thin bars, then the line. What a bar stands for shows when it is pointed at. */
@@ -840,12 +855,12 @@ html {
   content: '';
   position: absolute;
   inset: 4px 0;
-  border-radius: var(--radius-full);
-  background: linear-gradient(var(--color-background-blue), var(--color-background-blue)) var(--color-background-surface);
+  border-radius: var(--radius-inner);
+  background: var(--color-bar);
 }
 
-.points:not(.strip) .span:is(:hover, .holds)::before { box-shadow: inset 0 0 0 1px currentColor; }
-.points:not(.strip) .span.open::before { background: var(--color-text-blue); }
+.points:not(.strip) .span:is(:hover, .holds)::before { background: var(--color-accent); }
+.points:not(.strip) .span.open::before { background: var(--color-accent); }
 
 .timeline:has(.date.row-1) { --date-rows: 2; }
 
@@ -901,33 +916,33 @@ html {
 }
 
 .shape.highlight {
-  background: var(--color-text-blue);
+  background: var(--color-accent);
 }
 .shape.prompt {
   width: 8px;
   height: 8px;
   background: var(--color-icon-secondary);
 }
-.shape.failing { background: var(--color-text-red); }
+.shape.failing { background: var(--color-icon-red); }
 .shape.interrupted {
   width: 9px;
   height: 9px;
-  border-radius: 2px;
+  border-radius: var(--radius-none);
   background: var(--color-icon-orange);
 }
 .shape.commits {
-  border-radius: 2px;
+  border-radius: var(--radius-none);
   background: var(--color-icon-green);
   transform: rotate(45deg) scale(0.8);
 }
 .shape.outside {
-  border-radius: 0;
+  border-radius: var(--radius-none);
   background: var(--color-icon-purple);
   clip-path: polygon(50% 0, 100% 100%, 0 100%);
 }
 
 /* Prompts of a highlight share its colour, so its stretch of the line can be seen. */
-.points .held .shape.prompt { background: var(--color-text-blue); }
+.points .held .shape.prompt { background: var(--color-accent); }
 
 .points .lit .shape {
   width: 12px;
@@ -964,19 +979,19 @@ html {
   width: 20px;
   height: 20px;
   border-radius: var(--radius-full);
-  background: var(--color-text-blue);
-  color: var(--color-background-surface);
-  font-size: 11px;
-  font-weight: 600;
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
   line-height: 20px;
   text-align: center;
 }
 
-.milestone.failing .milestone-point { background: var(--color-text-red); }
+.milestone.failing .milestone-point { background: var(--color-icon-red); }
 
 .milestone.open .milestone-point,
 .milestone:hover .milestone-point {
-  outline: 2px solid currentColor;
+  outline: var(--focus-outline-width) solid currentColor;
   outline-color: var(--color-accent);
   outline-offset: 2px;
 }
@@ -986,7 +1001,7 @@ html {
 }
 
 .points .point[aria-current] .shape {
-  outline: 2px solid var(--color-accent);
+  outline: var(--focus-outline-width) solid var(--color-accent);
   outline-offset: 3px;
 }
 
@@ -1040,18 +1055,18 @@ html {
   position: absolute;
   z-index: 2;
   inset-block-start: calc(var(--commit-row) + var(--point-row));
-  border-radius: var(--radius-full);
-  background: var(--color-text-blue);
-  color: var(--color-background-surface);
-  font-size: 11px;
-  font-weight: 600;
+  border-radius: var(--radius-inner);
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
   line-height: var(--date-row);
   text-align: center;
 }
 
 .strip-date b {
   margin-inline-end: var(--spacing-2);
-  color: var(--color-text-blue);
+  color: var(--color-text-accent);
 }
 
 .date.row-1 {
@@ -1140,7 +1155,7 @@ html {
 
 .point[aria-current] .prompt-card {
   border-color: var(--color-accent);
-  box-shadow: inset 0 0 0 1px var(--color-accent);
+  box-shadow: inset 0 0 0 var(--border-width) var(--color-accent);
 }
 
 .cards .point:focus-visible {
@@ -1196,7 +1211,7 @@ html {
 
 /* Paler, so the ones passing behind other branches don't compete with them. */
 .lane-lines .curves {
-  stroke: var(--color-border-emphasized);
+  stroke: var(--color-icon-disabled);
 }
 
 .lane-lines .grid {
@@ -1288,16 +1303,16 @@ html {
   align-self: center;
   border-radius: var(--radius-full);
   background: var(--color-background-muted);
-  box-shadow: inset 0 0 0 1px var(--color-border-emphasized);
+  box-shadow: inset 0 0 0 var(--border-width) var(--color-border-emphasized);
   color: var(--color-text-secondary);
-  font-size: 10px;
-  font-weight: 600;
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
   place-items: center;
 }
 
 .lane-name {
-  font-size: 13px;
-  font-weight: 600;
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-semibold);
   line-height: 18px;
 }
 
@@ -1309,7 +1324,7 @@ html {
 
 .lane-status.quiet {
   color: var(--color-text-orange);
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 
 .lane:hover .lane-name {
@@ -1334,10 +1349,10 @@ html {
 .key.highlight {
   height: 18px;
   border-radius: var(--radius-inner);
-  background: var(--color-text-blue);
-  color: var(--color-background-surface);
+  background: var(--color-accent);
+  color: var(--color-on-accent);
   font-size: var(--font-size-sm);
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
   line-height: 18px;
   text-align: center;
   text-decoration: none;
@@ -1346,11 +1361,11 @@ html {
 .lane-mark.merge,
 .key.merge {
   height: 12px;
-  border: 2px solid var(--color-text-primary);
+  border: var(--border-width-rule) solid var(--color-text-primary);
   border-radius: var(--radius-full);
   background: var(--color-background-surface);
   color: var(--color-text-primary);
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
   text-align: center;
   text-decoration: none;
 }
@@ -1362,7 +1377,7 @@ html {
 }
 
 a.lane-mark:hover {
-  outline: 2px solid var(--color-accent);
+  outline: var(--focus-outline-width) solid var(--color-accent);
   outline-offset: 1px;
 }
 
@@ -1385,7 +1400,7 @@ a.lane-mark:hover {
 }
 
 .lanes .end.quiet {
-  border: 2px solid var(--color-icon-orange);
+  border: var(--border-width-rule) solid var(--color-icon-orange);
   background: var(--color-background-surface);
 }
 
@@ -1433,15 +1448,15 @@ a.lane-mark:hover {
 .key.quiet {
   width: 22px;
   height: 0;
-  border-radius: 0;
-  border-block-start: 2px dotted var(--color-icon-orange);
+  border-radius: var(--radius-none);
+  border-block-start: var(--border-width-rule) dotted var(--color-icon-orange);
 }
 
 .key.release {
   width: 18px;
   height: 12px;
   border: var(--border-width) solid var(--color-text-secondary);
-  border-radius: 3px;
+  border-radius: var(--radius-inner);
 }
 
 /* The list of branches */
@@ -1467,7 +1482,7 @@ a.lane-mark:hover {
 
 .branch-link {
   font-family: var(--font-family-code);
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 
 /* The whole row opens the branch. */
@@ -1515,6 +1530,7 @@ a.lane-mark:hover {
   }
 
   .page {
+    --text-heading-1-size: var(--font-size-2xl);
     padding: var(--spacing-5) var(--spacing-4) var(--spacing-8);
   }
 
@@ -1569,6 +1585,11 @@ a.lane-mark:hover {
   html {
     scroll-padding-block: var(--spacing-4);
   }
+}
+
+/* What can be pressed answers without a jump. */
+.chip, .file, .moment.opens, .branch-row, .prompt-card, .last-label, .cards .mark {
+  transition: background-color var(--duration-fast), color var(--duration-fast), border-color var(--duration-fast);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1627,14 +1648,14 @@ a.lane-mark:hover {
 }
 
 /* The timeline's scrolling part, and its last step, which stays in sight beside it. */
-.line {
+.steps-line {
   display: flex;
   align-items: end;
 }
 
-.line[hidden] { display: none; }
+.steps-line[hidden] { display: none; }
 
-.line > .scroller {
+.steps-line > .scroller {
   flex: 1;
   min-width: 0;
 }
@@ -1644,7 +1665,7 @@ a.lane-mark:hover {
   display: grid;
   flex: none;
   width: 132px;
-  color: var(--color-text-blue);
+  color: var(--color-text-accent);
   font-size: var(--font-size-sm);
   text-align: center;
   text-decoration: none;
@@ -1657,16 +1678,16 @@ a.lane-mark:hover {
   grid-auto-flow: column;
   border: var(--border-width) solid currentColor;
   border-radius: var(--radius-inner);
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
   white-space: pre;
 }
 
-.last-step:hover .last-label { background: var(--color-background-blue); }
+.last-step:hover .last-label { background: var(--color-accent-muted); }
 
 .last-step.open .last-label {
-  border-color: var(--color-text-blue);
-  background: var(--color-text-blue);
-  color: var(--color-background-surface);
+  border-color: var(--color-accent);
+  background: var(--color-accent);
+  color: var(--color-on-accent);
 }
 
 .last-step:focus-visible {
@@ -1711,13 +1732,14 @@ a.lane-mark:hover {
   inset: 0 24px auto;
 }
 
-.strip .line,
-.cards .line { align-items: start; gap: var(--spacing-3); }
+.strip .steps-line,
+.cards .steps-line { align-items: start; gap: var(--spacing-3); }
 
 .strip .last-point,
 .cards .last-point { display: none; }
 
 .cards .last-step { padding-block-start: var(--spacing-1); }
+.cards .last-here .here-tag { margin-block-start: var(--spacing-0-5); }
 
 @media (max-width: 600px) {
   .last-step { width: 72px; }
@@ -1749,6 +1771,7 @@ a.lane-mark:hover {
   font-family: inherit;
 }
 
+.diff:focus-visible,
 .diagram-frame:focus-visible {
   outline: var(--focus-outline-width) solid var(--focus-outline-color);
 }
@@ -1761,24 +1784,26 @@ a.lane-mark:hover {
 }
 
 .shape-line.lid { fill: none; }
+rect.shape-line:not([rx]), .group rect { rx: var(--radius-element); }
+.link-back { rx: var(--radius-inner); }
 .part.outside .shape-line { stroke-dasharray: 4 3; }
 .part.new .shape-line { fill: var(--color-background-green); stroke: var(--color-text-green); }
 .part.changed .shape-line { fill: var(--color-background-blue); stroke: var(--color-text-blue); }
 .part.new .shape-line.lid, .part.changed .shape-line.lid { fill: none; }
-.part-name { fill: var(--color-text-primary); font-size: 13px; font-weight: 600; }
-.part-note { fill: var(--color-text-primary); font-size: 12px; }
+.part-name { fill: var(--color-text-primary); font-size: var(--font-size-label); font-weight: var(--font-weight-semibold); }
+.part-note { fill: var(--color-text-primary); font-size: var(--font-size-sm); }
 .group rect { fill: var(--color-background-muted); stroke: var(--color-border-emphasized); }
-.group-name { fill: var(--color-text-secondary); stroke: var(--color-background-muted); stroke-width: 5px; paint-order: stroke; font-size: 12px; font-weight: 600; }
+.group-name { fill: var(--color-text-secondary); stroke: var(--color-background-muted); stroke-width: 5px; paint-order: stroke; font-size: var(--font-size-sm); font-weight: var(--font-weight-semibold); }
 .link { fill: none; stroke: var(--color-text-secondary); stroke-width: 1.5; }
 .arrow { fill: var(--color-text-secondary); }
 .link-back { fill: var(--color-background-surface); }
-.link-text { fill: var(--color-text-primary); font-size: 12px; }
+.link-text { fill: var(--color-text-primary); font-size: var(--font-size-sm); }
 
 .change-mark {
   width: 12px;
   height: 12px;
   border: var(--border-width) solid var(--color-text-blue);
-  border-radius: 3px;
+  border-radius: var(--radius-inner);
   background: var(--color-background-blue);
 }
 
@@ -1869,7 +1894,7 @@ a.lane-mark:hover {
 
 /* Too narrow for one row: the steps go over the line. */
 @media (max-width: 900px) {
-  .line:not([hidden]) { display: grid; grid-template-columns: minmax(0, 1fr) auto; row-gap: var(--spacing-2); }
+  .steps-line:not([hidden]) { display: grid; grid-template-columns: minmax(0, 1fr) auto; row-gap: var(--spacing-2); }
   .first-steps { grid-column: 1 / -1; }
   .first-steps li { flex: 1; }
   .step,
@@ -1881,7 +1906,7 @@ a.lane-mark:hover {
 
 /* The steps are bars too, unless the screen is a phone's: nothing can be pointed at there. */
 @media (min-width: 601px) {
-  .points:not(.strip) .line:not([hidden]) { display: flex; }
+  .points:not(.strip) .steps-line:not([hidden]) { display: flex; }
   .points:not(.strip) .first-steps li { flex: none; }
   .points:not(.strip) .last-step { width: 64px; }
   .points:not(.strip) :is(.step-name, .step-short, .last-name) { display: none; }
@@ -1892,12 +1917,12 @@ a.lane-mark:hover {
     height: 6px;
     margin-block: 4px;
     border: 0;
-    border-radius: var(--radius-full);
-    background: var(--color-background-blue);
+    border-radius: var(--radius-inner);
+    background: var(--color-bar);
   }
 
-  .points:not(.strip) .last-step:hover .last-label { box-shadow: inset 0 0 0 1px currentColor; }
-  .points:not(.strip) .last-step.open .last-label { background: var(--color-text-blue); }
+  .points:not(.strip) .last-step:hover .last-label { background: var(--color-accent); }
+  .points:not(.strip) .last-step.open .last-label { background: var(--color-accent); }
 }
 
 @media (max-width: 600px) {

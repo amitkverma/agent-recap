@@ -187,7 +187,7 @@ def open_server(store, port, handler):
 
 
 def serve(store, cwd, port, open_browser, link="#/"):
-    """Serve the page of the repo at `cwd`, opening it at `link`."""
+    """Serve the page of the repo at `cwd`, opening it at `link`. With none, the page picks a branch."""
     if not page_file("/"):
         print("The page is missing: there is no index.html in %s.\n"
               "It comes with the skill, so reinstall the skill, or build it if this is a clone "

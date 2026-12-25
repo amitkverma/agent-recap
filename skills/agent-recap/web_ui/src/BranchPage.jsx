@@ -284,7 +284,7 @@ function FileSummary({archive, stats}) {
 function RequirementsStep({archive, status}) {
   const {summary, design} = archive;
   return (
-    <section className="columns">
+    <section className="columns even">
       <VStack gap={6}>
         <Panel title="Functional requirements" hint="What the product must do after this branch.">
           {summary ? <Summary text={summary} /> : <Text color="secondary" display="block">No summary.</Text>}

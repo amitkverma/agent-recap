@@ -23,7 +23,9 @@ EVENTS = ("UserPromptSubmit", "PostToolUse", "PostToolUseFailure",
 # Python exits with 2 when its script is missing, and Claude Code reads 2 from
 # UserPromptSubmit as "block this prompt". Without the check, deleting
 # ~/.agent-recap by hand would stop every prompt in every repo.
-RUN = '[ ! -f "$0/__main__.py" ] || exec python3 "$0" record'
+# Some versions of Python can't start in a folder that has been deleted. The
+# recorder takes the folder from the event, so where it runs doesn't matter.
+RUN = '[ ! -f "$0/__main__.py" ] || { [ -d "$PWD" ] || cd /; exec python3 "$0" record; }'
 
 OLD_HOOK = ".claude/hooks/session-log.py"
 OLD_HOOK_SHA256 = "c074490024886c84a0a5649e715cac2c017789d8680e3981cc27af372688debc"

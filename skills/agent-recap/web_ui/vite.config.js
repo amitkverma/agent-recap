@@ -7,5 +7,6 @@ export default defineConfig(({ command }) => ({
   // public/ may hold a real recap while developing. It must never reach the checked-in page.
   publicDir: command === 'build' ? false : 'public',
   // Checked in beside the app, so the skill works without Node.
-  build: { outDir: '../page', emptyOutDir: true },
+  // Minifying drops the licenses of the libraries inside, so they are written beside it.
+  build: { outDir: '../page', emptyOutDir: true, license: { fileName: 'THIRD-PARTY-LICENSES.md' } },
 }));

@@ -1,12 +1,13 @@
 import json
 import os
 import subprocess
-import sys
 import threading
 import time
 import unittest
 
 from support import RECAP, RecapTest
+
+import install
 
 
 def turn(name, branch="work", at="2026-01-01T00:00:00Z"):
@@ -114,9 +115,11 @@ class Folders(RecapTest):
         gone = os.path.join(self.tmp, "gone")
         os.mkdir(gone)
         for payload in ("{}", json.dumps({"session_id": "s", "hook_event_name": "Stop"})):
-            done = subprocess.run(["/bin/sh", "-c", 'mkdir -p "$0"; cd "$0"; rmdir "$0"; exec "$1" "$2" record',
-                                   gone, sys.executable, str(RECAP)], input=payload, text=True, capture_output=True)
-            self.assertEqual((done.returncode, done.stdout, done.stderr), (0, "", ""))
+            done = subprocess.run(["/bin/sh", "-c", 'mkdir -p "$0"; cd "$0"; rmdir "$0"; exec /bin/sh -c "$1" "$2"',
+                                   gone, install.RUN, str(RECAP)], input=payload, text=True, capture_output=True)
+            self.assertEqual((done.returncode, done.stdout), (0, ""))
+            # The shell itself remarks on the missing folder. Nothing else may.
+            self.assertEqual([line for line in done.stderr.splitlines() if "getcwd" not in line], [])
 
 
 if __name__ == "__main__":

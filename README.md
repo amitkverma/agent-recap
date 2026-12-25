@@ -6,6 +6,10 @@ Agent Recap records your Claude Code sessions in the repos you choose. `/agent-r
 
 You need Python 3.9 or newer, git, and macOS or Linux. There is nothing else to install.
 
+![A repo's recent branches on a timeline, with the current branch's requirements and highlights on top](docs/repo-page.png)
+
+*The repo page, with invented sample data.*
+
 ---
 
 ## Install
@@ -181,13 +185,13 @@ skills/agent-recap/
 ├── page/        the built page, checked in
 └── web_ui/      the page's source (see its README)
 hooks/hooks.json the plugin's hooks
-tests/           run with: PYTHONPATH=tests python3 -m unittest discover -s tests
+tests/           the program's tests
 ```
 
-Only changing the page needs Node.
+Only changing the page needs Node. [CONTRIBUTING.md](CONTRIBUTING.md) has the setup, the tests and what to keep in mind, and [CHANGELOG.md](CHANGELOG.md) what changed. Please report security problems privately, as [SECURITY.md](SECURITY.md) says.
 
 ---
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+MIT. See [LICENSE](LICENSE). The built page includes other open source libraries, whose licenses are in [THIRD-PARTY-LICENSES.md](skills/agent-recap/page/THIRD-PARTY-LICENSES.md).

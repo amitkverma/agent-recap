@@ -8,7 +8,7 @@
             "command": "/bin/sh",
             "args": [
               "-c",
-              "[ ! -f \"$0/__main__.py\" ] || exec python3 \"$0\" record",
+              "[ ! -f \"$0/__main__.py\" ] || { [ -d \"$PWD\" ] || cd /; exec python3 \"$0\" record; }",
               "${CLAUDE_PLUGIN_ROOT}/skills/agent-recap/recap"
             ],
             "timeout": 10
@@ -24,7 +24,7 @@
             "command": "/bin/sh",
             "args": [
               "-c",
-              "[ ! -f \"$0/__main__.py\" ] || exec python3 \"$0\" record",
+              "[ ! -f \"$0/__main__.py\" ] || { [ -d \"$PWD\" ] || cd /; exec python3 \"$0\" record; }",
               "${CLAUDE_PLUGIN_ROOT}/skills/agent-recap/recap"
             ],
             "timeout": 10
@@ -40,7 +40,7 @@
             "command": "/bin/sh",
             "args": [
               "-c",
-              "[ ! -f \"$0/__main__.py\" ] || exec python3 \"$0\" record",
+              "[ ! -f \"$0/__main__.py\" ] || { [ -d \"$PWD\" ] || cd /; exec python3 \"$0\" record; }",
               "${CLAUDE_PLUGIN_ROOT}/skills/agent-recap/recap"
             ],
             "timeout": 10
@@ -56,7 +56,7 @@
             "command": "/bin/sh",
             "args": [
               "-c",
-              "[ ! -f \"$0/__main__.py\" ] || exec python3 \"$0\" record",
+              "[ ! -f \"$0/__main__.py\" ] || { [ -d \"$PWD\" ] || cd /; exec python3 \"$0\" record; }",
               "${CLAUDE_PLUGIN_ROOT}/skills/agent-recap/recap"
             ],
             "timeout": 10
@@ -72,7 +72,7 @@
             "command": "/bin/sh",
             "args": [
               "-c",
-              "[ ! -f \"$0/__main__.py\" ] || exec python3 \"$0\" record",
+              "[ ! -f \"$0/__main__.py\" ] || { [ -d \"$PWD\" ] || cd /; exec python3 \"$0\" record; }",
               "${CLAUDE_PLUGIN_ROOT}/skills/agent-recap/recap"
             ],
             "timeout": 10
@@ -88,7 +88,7 @@
             "command": "/bin/sh",
             "args": [
               "-c",
-              "[ ! -f \"$0/__main__.py\" ] || exec python3 \"$0\" record",
+              "[ ! -f \"$0/__main__.py\" ] || { [ -d \"$PWD\" ] || cd /; exec python3 \"$0\" record; }",
               "${CLAUDE_PLUGIN_ROOT}/skills/agent-recap/recap"
             ],
             "timeout": 10
@@ -104,7 +104,7 @@
             "command": "/bin/sh",
             "args": [
               "-c",
-              "[ ! -f \"$0/__main__.py\" ] || exec python3 \"$0\" record",
+              "[ ! -f \"$0/__main__.py\" ] || { [ -d \"$PWD\" ] || cd /; exec python3 \"$0\" record; }",
               "${CLAUDE_PLUGIN_ROOT}/skills/agent-recap/recap"
             ],
             "timeout": 10
@@ -120,7 +120,7 @@
             "command": "/bin/sh",
             "args": [
               "-c",
-              "[ ! -f \"$0/__main__.py\" ] || exec python3 \"$0\" record",
+              "[ ! -f \"$0/__main__.py\" ] || { [ -d \"$PWD\" ] || cd /; exec python3 \"$0\" record; }",
               "${CLAUDE_PLUGIN_ROOT}/skills/agent-recap/recap"
             ],
             "timeout": 10
@@ -136,7 +136,7 @@
             "command": "/bin/sh",
             "args": [
               "-c",
-              "[ ! -f \"$0/__main__.py\" ] || exec python3 \"$0\" record",
+              "[ ! -f \"$0/__main__.py\" ] || { [ -d \"$PWD\" ] || cd /; exec python3 \"$0\" record; }",
               "${CLAUDE_PLUGIN_ROOT}/skills/agent-recap/recap"
             ],
             "timeout": 10

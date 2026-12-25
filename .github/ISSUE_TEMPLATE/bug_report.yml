@@ -1,0 +1,36 @@
+name: Bug report
+description: Something doesn't work as the README says
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Recordings hold your prompts and code. Please don't attach files from `~/.agent-recap/`, and check screenshots before you post them.
+        For a security problem, use the repo's **Security** tab instead.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: What you asked `/agent-recap` to do, or the command you ran, and its output.
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: Operating system, `python3 --version`, `git --version` and `claude --version`
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: How did you install it?
+      options: [skills CLI, Claude Code plugin, From a clone]
+    validations:
+      required: true

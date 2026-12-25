@@ -1,5 +1,6 @@
 """The brief, the checks on what the helper sends, signals, deletion and the page data."""
 
+import atexit
 import contextlib
 import importlib.util
 import io
@@ -46,7 +47,8 @@ class WritingTest(RecapTest):
         self.git("checkout", "-qb", "feat/x")
         WritingTest.repo_made = tempfile.mkdtemp(prefix="recap-test-") + "/repo"
         shutil.copytree(self.repo, WritingTest.repo_made)
-        unittest.addModuleCleanup(shutil.rmtree, os.path.dirname(WritingTest.repo_made))
+        # Not when this module ends: test_writing_updates uses it too.
+        atexit.register(shutil.rmtree, os.path.dirname(WritingTest.repo_made), True)
 
     # helpers ----------------------------------------------------------
 

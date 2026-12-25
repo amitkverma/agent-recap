@@ -8,7 +8,7 @@ A React and Astryx app that shows a repo's recent branches on a timeline and how
 npm install
 npm run dev      # invented sample data, on 127.0.0.1
 npm test         # Node's built-in runner
-npm run build    # writes ../page/, which must be committed
+npm run build    # writes ../page/, with the licenses of the libraries in it; commit it all
 ```
 
 `npm run dev` shows invented data from `src/sample-repo.js` and `src/sample-data.json`. To develop against a real recap, save the server's answers as `public/repo.json` and `public/branch.json`; git ignores that folder and the build leaves it out. The built page has no sample.

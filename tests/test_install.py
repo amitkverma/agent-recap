@@ -7,6 +7,8 @@ import unittest
 
 from support import RECAP, ROOT, RecapTest
 
+import install
+
 SHIPPED = ROOT / "tests" / "fixtures" / "old-session-log.py"
 EVENTS = {"UserPromptSubmit", "PostToolUse", "PostToolUseFailure",
           "SubagentStart", "SubagentStop", "Interrupt", "Stop", "StopFailure", "SessionEnd"}
@@ -255,6 +257,7 @@ class InstallTest(RecapTest):
         hooks = json.loads((ROOT / "hooks" / "hooks.json").read_text())["hooks"]
         self.assertEqual(set(hooks), EVENTS)
         for groups in hooks.values():
+            self.assertEqual(groups[0]["hooks"][0]["args"][1], install.RUN)
             self.assertTrue(os.path.isfile(os.path.join(
                 groups[0]["hooks"][0]["args"][-1].replace("${CLAUDE_PLUGIN_ROOT}", str(ROOT)), "__main__.py")))
 

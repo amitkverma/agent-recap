@@ -296,7 +296,7 @@ function RequirementsStep({archive, status}) {
         <WritingNote archive={archive} status={status} />
       </VStack>
       <VStack gap={6}>
-        <Part archive={archive} title="Key decisions" hint="What was chosen, and why." isEmpty={!design?.decisions.length}>
+        <Part archive={archive} title="Decisions and rationale" hint="What was chosen, and why." isEmpty={!design?.decisions.length}>
           <Sourced items={design?.decisions || []} />
         </Part>
         <Adrs archive={archive} />
@@ -315,7 +315,7 @@ function DesignStep({archive}) {
         {architecture ? <Summary text={architecture} /> : null}
       </Part>
       <ModuleChanges archive={archive} />
-      <Part archive={archive} title="High-level components and interfaces" hint="What other code calls or depends on." isEmpty={!interfaces.length}>
+      <Part archive={archive} title="Components and interfaces" hint="What other code calls or depends on." isEmpty={!interfaces.length}>
         <Interfaces items={interfaces} />
       </Part>
     </VStack>
@@ -340,7 +340,7 @@ function Excerpt({highlight, isShared}) {
 
 function Highlights({highlights, isShared}) {
   return (
-    <Panel title="How it got here" hint={highlights.length ? 'The highlights: decisions and turning points, in order.' : undefined}>
+    <Panel title="Key milestones" hint={highlights.length ? 'The highlights: decisions and turning points, in order.' : undefined}>
       {highlights.length ? (
         <ol className="rows plain">
           {highlights.map((highlight) => (

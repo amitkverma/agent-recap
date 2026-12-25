@@ -239,7 +239,7 @@
    "aliases": [
     "h-old-widths"
    ],
-   "title": "One photo became three sizes",
+   "title": "Multi-size photo storage",
    "reason": "The delay came from resizing every photo once, at the wrong size. Saving three widths lets the page load the smallest one that fits.",
    "turns": [
     "turn-01",
@@ -267,7 +267,7 @@
   {
    "id": "h-retry",
    "aliases": [],
-   "title": "Dropped the memory cache and retried uploads instead",
+   "title": "Automatic retry replaces memory cache",
    "reason": "Keeping photos in memory would have run out on big ones, so the user stopped it. Three tries with a short wait solved the same problem safely.",
    "turns": [
     "turn-05",
@@ -297,7 +297,7 @@
   {
    "id": "h-samples",
    "aliases": [],
-   "title": "Tests now use real photos",
+   "title": "Test suite moved to real photos",
    "reason": "A tiny, a huge and a broken photo stand in for what people really upload.",
    "turns": [
     "turn-07",
@@ -324,7 +324,7 @@
   {
    "id": "h-preview",
    "aliases": [],
-   "title": "A blurred preview was tried",
+   "title": "Blurred preview prototype",
    "reason": "It makes waiting feel shorter, but nobody has measured it on a real phone yet.",
    "turns": [
     "turn-12",

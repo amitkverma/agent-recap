@@ -213,12 +213,12 @@ test('says whose words the summary and highlights are, also beside a recording',
   assert.equal(branch({shared_by: ''}).recordedText, "Recorded, 3 prompts · Summary from a file that isn't committed yet");
   assert.equal(branch({shared_by: null}).recordedText, 'Recorded, 3 prompts · Also shared');
   assert.equal(branch({recorded: false, prompts: 0, owner: 'Ben', shared_by: 'Asha'}).recordedText, 'Shared by Asha');
-  assert.match(describeBranch(branch({shared_by: 'Asha'})), / · Highlights shared by Asha: One photo/);
-  assert.match(describeBranch(branch({shared_by: null})), / · Highlights: One photo/);
-  assert.match(describeBranch(branch({recorded: false, owner: 'Ben', shared_by: undefined})), / · Highlights from a shared file: One photo/);
+  assert.match(describeBranch(branch({shared_by: 'Asha'})), / · Highlights shared by Asha: Multi-size photo/);
+  assert.match(describeBranch(branch({shared_by: null})), / · Highlights: Multi-size photo/);
+  assert.match(describeBranch(branch({recorded: false, owner: 'Ben', shared_by: undefined})), / · Highlights from a shared file: Multi-size photo/);
   const main = (change) => describeMain(buildRepo({...data, main: {...data.main, shared: true, ...change}}).main);
-  assert.match(main({recorded: true, shared_by: 'Asha'}), /Recorded, 2 prompts · .*Highlights shared by Asha: People/);
-  assert.match(main({recorded: true, shared_by: null}), / · Highlights: People/);
+  assert.match(main({recorded: true, shared_by: 'Asha'}), /Recorded, 2 prompts · .*Highlights shared by Asha: Confirmation/);
+  assert.match(main({recorded: true, shared_by: null}), / · Highlights: Confirmation/);
 });
 
 test('says whose words a highlight mark shows', () => {
@@ -234,8 +234,8 @@ test('says whose words a highlight mark shows', () => {
 test("says when main's highlights come from a shared file", () => {
   const data = sampleRepo();
   const text = (change) => describeMain(buildRepo({...data, main: {...data.main, prompts: 0, ...change}}).main);
-  assert.match(text({recorded: false, shared: true}), / · Highlights from a shared file: People are warned/);
-  assert.match(text({recorded: true, shared: false}), / · Highlights: People are warned/);
+  assert.match(text({recorded: false, shared: true}), / · Highlights from a shared file: Confirmation before album/);
+  assert.match(text({recorded: true, shared: false}), / · Highlights: Confirmation before album/);
 });
 
 test("doesn't call shared text something git knows", () => {

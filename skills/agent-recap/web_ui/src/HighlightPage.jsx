@@ -86,7 +86,7 @@ export function HighlightPage({archive, highlight, isOldLink}) {
           {conversation(highlight).map(({turn, skipped}) => <Exchange key={turn.id} turn={turn} skipped={skipped} selected={selected} onSelect={select} />)}
         </Panel>
         <section id="change" className="beside">
-          <Panel title="What it changed">
+          <Panel title="Code changes">
             {file ? (
               <FileChanges
                 file={file}

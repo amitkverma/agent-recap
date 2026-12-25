@@ -32,7 +32,7 @@ const SHARED = {
   intent: ['Let people find a photo by where it was taken.', 'Never send a place to a map company.'],
   highlights: [
     {
-      id: 'sh-pins', title: 'Close photos share one pin', prompts: 5, commits: [0, 1, 3], files: ['src/map/pins.js', 'src/map/view.jsx', 'tests/pins.test.js'],
+      id: 'sh-pins', title: 'Pin clustering for nearby photos', prompts: 5, commits: [0, 1, 3], files: ['src/map/pins.js', 'src/map/view.jsx', 'tests/pins.test.js'],
       reason: 'One pin per photo made the map slow and hard to read. Pins closer than a thumb now join, and the number on the pin says how many photos it holds.',
       excerpts: [
         {from: 'prompt', text: 'The map is unusable with my Lisbon album, there are 400 pins on one street.\nCan nearby ones be joined?\n\n**Not** by city, please: <b>by distance on the screen</b>.'},
@@ -40,7 +40,7 @@ const SHARED = {
       ],
     },
     {
-      id: 'sh-private', title: 'Places are read on the phone only', prompts: 2, commits: [], files: ['src/map/tiles.js'], excerpts: [],
+      id: 'sh-private', title: 'On-device location processing', prompts: 2, commits: [], files: ['src/map/tiles.js'], excerpts: [],
       reason: 'The first map service wanted every place sent to it. The map is now drawn from tiles kept with the app.',
     },
     {
@@ -55,7 +55,7 @@ const BRANCHES = [
   branch('feature/photo-sizes', {
     from: 7.2, at: [6.9, 5.8, 3.1, 0.2], current: true, mine: true, prompts: 16, shared: true,
     summary: 'The app must save each photo at three widths, so that adding one is quick.\nThe app must try a failed upload again by itself.\nThe app must accept photos of up to 20 MB.\nNot finished: The app must show a blurred preview while a photo loads.',
-    highlights: [['One photo became three sizes', 6.9, 'h-three-widths'], ['Dropped the memory cache and retried uploads instead', 5.1, 'h-retry'], ['Tests now use real photos', 4.9, 'h-samples'], ['A blurred preview was tried', 0.3, 'h-preview']],
+    highlights: [['Multi-size photo storage', 6.9, 'h-three-widths'], ['Automatic retry replaces memory cache', 5.1, 'h-retry'], ['Test suite moved to real photos', 4.9, 'h-samples'], ['Blurred preview prototype', 0.3, 'h-preview']],
   }),
   branch('feature/shared-albums', {
     status: 'quiet', from: 26, at: [25, 24.6, 23, 19], mine: true, prompts: 31, others: 1,
@@ -125,7 +125,7 @@ function mainOf(branches, days) {
   return {
     id: 'main', name: 'main', recorded: true, prompts: days >= 15 ? 2 : 0, summary: 'Small fixes made directly on the main branch.',
     // Always from the last 30 days, like main's own page, whatever the period.
-    highlights: [{id: 'h-main-1', number: 1, title: 'People are warned before an album is deleted', at: ago(14.25)}],
+    highlights: [{id: 'h-main-1', number: 1, title: 'Confirmation before album deletion', at: ago(14.25)}],
     commits: commits.map((commit) => ({...commit, short: commit.hash.slice(0, 7), at: ago(commit.at)})),
     total: commits.length,
   };
@@ -182,7 +182,7 @@ const STORIES = {
   'Looked up names in one place': ['Three parts of the app each searched in their own way, and the slowest one decided the speed.', 'Search takes four seconds. Find out where the time goes.', 'Most of it is three separate lookups. They now share one list of names.', 'src/search/names.js'],
   'Search as you type': ['Once an answer took a tenth of a second, waiting for Enter no longer made sense.', 'Can it show results while I am still typing?', 'Yes. It waits for a short pause in typing, then shows the first ten matches.', 'src/search/box.jsx'],
   'Too slow to use on a phone': ['Sorting 200 photos took over a minute, and the phone grew warm.', 'Try grouping photos by the faces in them, on the phone itself.', 'It works, but 200 photos took 70 seconds on a two-year-old phone. I would not ship this.', 'src/spike/faces.js'],
-  'People are warned before an album is deleted': ['Someone lost an album with one tap, and nothing had asked them first.', 'Ask before deleting an album, and say how many photos go with it.', 'Deleting an album now asks first and names the number of photos.', 'src/albums/delete.jsx'],
+  'Confirmation before album deletion': ['Someone lost an album with one tap, and nothing had asked them first.', 'Ask before deleting an album, and say how many photos go with it.', 'Deleting an album now asks first and names the number of photos.', 'src/albums/delete.jsx'],
 };
 const SMALL_TALK = ['Run the tests again and tell me what fails.', 'Show me what has changed so far.', 'Does this still work on an old phone?', 'Make that simpler. There are too many steps.', 'Name these better, I had to read them twice.', 'Good. Commit this.'];
 

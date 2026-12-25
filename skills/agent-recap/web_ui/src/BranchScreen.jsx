@@ -36,8 +36,8 @@ export function BranchScreen({archive, route, isArrival, memory}) {
   const step = stepAt(archive, route);
   const isStrip = isHighlightStrip(archive, highlight);
   const [lastHighlight, setLastHighlight] = useState(0);
-  // What the timeline keeps in sight: the last point or bar chosen.
-  const [inView, setInView] = useState(`point-${selected}`);
+  // What the timeline keeps in sight: the last point or bar chosen. The story starts at its first highlight.
+  const [inView, setInView] = useState(`point-${isBranchPage(route.page) && highlights.length ? 0 : selected}`);
   const wasOnHighlight = useRef(false);
   const wasOnBranchPage = useRef(false);
   // Where focus goes once the next page is drawn. Null means the usual place.

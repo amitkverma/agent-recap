@@ -825,28 +825,27 @@ html {
   border-block-start: 2px dashed var(--color-border-blue);
 }
 
-/* Zoomed out: titles too long for their bar, then the bars, then the line. */
-.points:not(.strip) .track { padding-block-end: 0; grid-template-rows: calc(var(--title-rows) * 38px) auto auto; }
-.points .span,
-.points .join { grid-row: 2; }
-.points .slot { grid-row: 3; }
-.points .span { z-index: 1; }
+/* Zoomed out: thin bars, then the line. What a bar stands for shows when it is pointed at. */
+.points:not(.strip) { --bar: 14px; }
+.points:not(.strip) .track { padding-block-end: 0; grid-template-rows: auto auto; }
 
 .points:not(.strip) .span {
-  display: flex;
+  z-index: 1;
   height: var(--bar);
-  align-items: center;
-  line-height: 16px;
+  background: none;
+  box-shadow: none;
 }
 
-.points:not(.strip) .span-label { align-items: baseline; }
-
-.points:not(.strip) .span-title {
-  display: -webkit-box;
-  white-space: normal;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
+.points:not(.strip) .span::before {
+  content: '';
+  position: absolute;
+  inset: 4px 0;
+  border-radius: var(--radius-full);
+  background: linear-gradient(var(--color-background-blue), var(--color-background-blue)) var(--color-background-surface);
 }
+
+.points:not(.strip) .span:is(:hover, .holds)::before { box-shadow: inset 0 0 0 1px currentColor; }
+.points:not(.strip) .span.open::before { background: var(--color-text-blue); }
 
 .timeline:has(.date.row-1) { --date-rows: 2; }
 
@@ -935,13 +934,13 @@ html {
   height: 12px;
 }
 
-/* A highlight: its title over the line, a thin stem, and its number on the line. */
+/* A highlight: a thin stem from its bar, and its number on the line. */
 .milestone {
   position: relative;
-  grid-row: 1 / span 2;
+  grid-row: 1;
   color: inherit;
   text-decoration: none;
-  /* Only the title and the point take the mouse. */
+  /* Only the point takes the mouse. */
   pointer-events: none;
 }
 
@@ -952,31 +951,10 @@ html {
 .milestone::before {
   content: '';
   position: absolute;
-  /* From behind the bar, or from the title over it. */
-  inset-block: calc(100% - 12px) calc(-1 * var(--spacing-1) - var(--commit-row));
+  inset-block: calc(100% - 4px) calc(-1 * var(--spacing-1) - var(--commit-row));
   inset-inline-start: 50%;
   border-inline-start: 1px dashed var(--color-border-emphasized);
 }
-
-.milestone.titled.tier-0::before { inset-block-start: calc(100% - var(--bar) - 6px); }
-.milestone.titled.tier-1::before { inset-block-start: calc(100% - var(--bar) - 44px); }
-
-.milestone-title {
-  position: absolute;
-  z-index: 1;
-  inset-block-end: calc(var(--bar) + 6px);
-  display: grid;
-  height: 34px;
-  align-items: end;
-  background: var(--color-background-surface);
-  font-size: 13px;
-  font-weight: 500;
-  line-height: 17px;
-  text-align: center;
-  white-space: normal;
-}
-
-.tier-1 .milestone-title { inset-block-end: calc(var(--bar) + 44px); }
 
 .milestone-point {
   position: absolute;
@@ -995,13 +973,6 @@ html {
 }
 
 .milestone.failing .milestone-point { background: var(--color-text-red); }
-
-.milestone:hover .milestone-title,
-.milestone.open .milestone-title {
-  color: var(--color-text-blue);
-}
-
-.milestone.open .milestone-title { font-weight: 700; }
 
 .milestone.open .milestone-point,
 .milestone:hover .milestone-point {
@@ -1906,4 +1877,29 @@ a.lane-mark:hover {
   .step .last-label { height: 28px; }
   .step .last-point,
   .step .last-here { display: none; }
+}
+
+/* The steps are bars too, unless the screen is a phone's: nothing can be pointed at there. */
+@media (min-width: 601px) {
+  .points:not(.strip) .line:not([hidden]) { display: flex; }
+  .points:not(.strip) .first-steps li { flex: none; }
+  .points:not(.strip) .last-step { width: 64px; }
+  .points:not(.strip) :is(.step-name, .step-short, .last-name) { display: none; }
+  .points:not(.strip) .step :is(.last-point, .last-here) { display: block; }
+  .points:not(.strip) .last-here .here-tag { inset-inline: calc(50% - 44px); }
+
+  .points:not(.strip) .last-label {
+    height: 6px;
+    margin-block: 4px;
+    border: 0;
+    border-radius: var(--radius-full);
+    background: var(--color-background-blue);
+  }
+
+  .points:not(.strip) .last-step:hover .last-label { box-shadow: inset 0 0 0 1px currentColor; }
+  .points:not(.strip) .last-step.open .last-label { background: var(--color-text-blue); }
+}
+
+@media (max-width: 600px) {
+  .points:not(.strip) .last-label { height: 28px; }
 }

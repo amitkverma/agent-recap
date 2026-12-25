@@ -1,9 +1,9 @@
 import {branchHref, stepHref} from './route.js';
 
 const STEPS = [
-  {page: 'branch', name: 'Understanding requirements', short: 'Requirements'},
-  {page: 'design', name: 'Understanding technical design decisions', short: 'Design'},
-  {page: 'change', name: 'Understanding the change', short: 'Change'},
+  {page: 'branch', name: 'Requirements and scope', short: 'Requirements'},
+  {page: 'design', name: 'Key technical decisions', short: 'Design'},
+  {page: 'change', name: 'Implementation summary', short: 'Changes'},
 ];
 
 /** The steps a branch's story opens with, before its highlights. A branch nobody wrote up has none. */

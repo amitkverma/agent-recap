@@ -2,12 +2,13 @@ import {useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
 import {Button} from '@astryxdesign/core/Button';
 import {HStack} from '@astryxdesign/core/HStack';
 import {Text} from '@astryxdesign/core/Text';
+import {Tooltip} from '@astryxdesign/core/Tooltip';
 import {endText, totals, whereItWent} from './lib/archive.js';
 import {count, formatDay, formatDays, formatMoment} from './lib/format.js';
 import {turnsText} from './lib/highlights.js';
 import {commitsText, sharedFacts} from './lib/shared.js';
 import {oneLine} from './lib/text.js';
-import {clip, filesName, fitsBar, placeTitles} from './lib/story.js';
+import {clip, filesName} from './lib/story.js';
 import {buildSlots, pointKind} from './lib/timeline.js';
 import {Changes} from './parts.jsx';
 
@@ -19,7 +20,6 @@ const LEGEND = {
   commits: 'Commit',
 };
 
-const TITLE_WIDTH = 150;
 const SLOT_WIDTH = 24;
 const HERE_WIDTH = 84;
 
@@ -42,12 +42,24 @@ const describeHighlight = (highlight) => [
   ...highlight.signals.map((signal) => signal.text),
 ].join(' · ');
 
+/** What a highlight is, beside its bar or its point. */
+const HighlightTip = ({highlight, isEnabled, children}) => (
+  <Tooltip
+    content={<><b>{highlight.number}. {highlight.title}</b><br />{[turnsText(highlight.turns), ...highlight.signals.map((signal) => signal.text)].join(' · ')}</>}
+    isEnabled={isEnabled}
+    delay={100}
+    hasHoverIndication={false}
+  >
+    {children}
+  </Tooltip>
+);
+
 /**
  * A highlight's bar over the prompts it covers, one piece per run of neighbours, with a
- * dashed line joining the pieces. Only the first piece takes the keyboard. `isTitled` means its title
- * stands over the bar, so it isn't cut short in it as well.
+ * dashed line joining the pieces. Only the first piece takes the keyboard. `isThin` leaves the words to
+ * the tooltip.
  */
-function Span({highlight, isOpen, holdsPrompt, isTabStop, isTitled, onHover}) {
+function Span({highlight, isOpen, holdsPrompt, isTabStop, isThin, onHover}) {
   const {runs, number, title, index} = highlight;
   const text = describeHighlight(highlight);
   const state = `span${isOpen ? ' open' : ''}${holdsPrompt ? ' holds' : ''}`;
@@ -57,52 +69,49 @@ function Span({highlight, isOpen, holdsPrompt, isTabStop, isTitled, onHover}) {
         <span className="join" style={{gridColumn: `${runs[0].from + 1} / ${runs.at(-1).to + 2}`}} />
       ) : null}
       {runs.map((run, piece) => (
-        <a
-          key={run.from}
-          id={piece ? undefined : `span-${index}`}
-          className={state}
-          style={{gridColumn: `${run.from + 1} / ${run.to + 2}`}}
-          href={highlight.href}
-          data-highlight={index}
-          aria-label={piece ? undefined : text}
-          aria-hidden={piece ? true : undefined}
-          aria-current={isOpen && !piece ? 'page' : undefined}
-          tabIndex={isTabStop && !piece ? 0 : -1}
-          onMouseEnter={() => onHover(text)}
-          onMouseLeave={() => onHover('')}
-          onFocus={() => onHover(text)}
-          onBlur={() => onHover('')}
-        >
-          <span className="span-label">
-            <span className="span-number">{number}</span>
-            {isTitled ? null : <span className="span-title">{title}</span>}
-          </span>
-        </a>
+        <HighlightTip key={run.from} highlight={highlight} isEnabled={isThin}>
+          <a
+            id={piece ? undefined : `span-${index}`}
+            className={state}
+            style={{gridColumn: `${run.from + 1} / ${run.to + 2}`}}
+            href={highlight.href}
+            data-highlight={index}
+            aria-label={piece ? undefined : text}
+            aria-hidden={piece ? true : undefined}
+            aria-current={isOpen && !piece ? 'page' : undefined}
+            tabIndex={isTabStop && !piece ? 0 : -1}
+            onMouseEnter={isThin ? undefined : () => onHover(text)}
+            onMouseLeave={isThin ? undefined : () => onHover('')}
+            onFocus={isThin ? undefined : () => onHover(text)}
+            onBlur={isThin ? undefined : () => onHover('')}
+          >
+            {isThin ? null : (
+              <span className="span-label">
+                <span className="span-number">{number}</span>
+                <span className="span-title">{title}</span>
+              </span>
+            )}
+          </a>
+        </HighlightTip>
       ))}
     </li>
   );
 }
 
 /**
- * The numbered point where a highlight began, joined to its bar. `place` is where its title goes over
- * the bar, when the bar is too short for it. The bar is the link for the keyboard and screen readers.
+ * The numbered point where a highlight began, joined to its bar. The bar is the link for the keyboard and screen readers.
  */
-function Milestone({highlight, place, column, isOpen, onHover}) {
-  const {number, title, turns} = highlight;
+function Milestone({highlight, isOpen}) {
+  const {number, turns} = highlight;
   return (
     <li className="pieces" aria-hidden="true">
       <a
-        className={`milestone${isOpen ? ' open' : ''}${isFailing(highlight) ? ' failing' : ''}${place?.tier >= 0 ? ` titled tier-${place.tier}` : ''}`}
+        className={`milestone${isOpen ? ' open' : ''}${isFailing(highlight) ? ' failing' : ''}`}
         style={{gridColumn: turns[0].index + 1}}
         href={highlight.href}
         tabIndex={-1}
-        onMouseEnter={() => onHover(describeHighlight(highlight))}
-        onMouseLeave={() => onHover('')}
       >
-        {place?.tier >= 0 ? (
-          <span className="milestone-title" style={{left: place.left - turns[0].index * column, width: TITLE_WIDTH, textAlign: place.align}}><span className="clamp">{title}</span></span>
-        ) : null}
-        <span className="milestone-point">{number}</span>
+        <HighlightTip highlight={highlight} isEnabled><span className="milestone-point">{number}</span></HighlightTip>
       </a>
     </li>
   );
@@ -124,11 +133,13 @@ function Steps({archive, step}) {
     <ol className="first-steps" aria-label="Steps">
       {archive.steps.map((item) => (
         <li key={item.page}>
-          <a className={`last-step step${item === step ? ' open' : ''}`} href={item.href} aria-label={`Step ${item.number}: ${item.name}`} aria-current={item === step ? 'page' : undefined}>
-            <span className="last-label"><span className="step-name">{item.name}</span><span className="step-short">{item.short}</span></span>
-            <span className="last-point" />
-            <span className="last-here">{item === step ? <span className="here-tag">You are here</span> : null}</span>
-          </a>
+          <Tooltip content={`Step ${item.number}: ${item.name}`} delay={100} hasHoverIndication={false}>
+            <a className={`last-step step${item === step ? ' open' : ''}`} href={item.href} aria-label={`Step ${item.number}: ${item.name}`} aria-current={item === step ? 'page' : undefined}>
+              <span className="last-label"><span className="step-name">{item.name}</span><span className="step-short">{item.short}</span></span>
+              <span className="last-point" />
+              <span className="last-here">{item === step ? <span className="here-tag">You are here</span> : null}</span>
+            </a>
+          </Tooltip>
         </li>
       ))}
     </ol>
@@ -140,11 +151,13 @@ function LastStep({archive, isOpen}) {
   const {files} = archive.counts;
   if (!files) return null;
   return (
-    <a className={`last-step${isOpen ? ' open' : ''}`} href={archive.filesHref} aria-label={`Last step: ${filesName(files)}`} aria-current={isOpen ? 'page' : undefined}>
-      <span className="last-label">{count(files, 'file')}<span className="last-more"> changed</span></span>
-      <span className="last-point" />
-      <span className="last-here">{isOpen ? <span className="here-tag">You are here</span> : null}</span>
-    </a>
+    <Tooltip content={filesName(files)} delay={100} hasHoverIndication={false}>
+      <a className={`last-step${isOpen ? ' open' : ''}`} href={archive.filesHref} aria-label={`Last step: ${filesName(files)}`} aria-current={isOpen ? 'page' : undefined}>
+        <span className="last-label"><span className="last-name">{count(files, 'file')}<span className="last-more"> changed</span></span></span>
+        <span className="last-point" />
+        <span className="last-here">{isOpen ? <span className="here-tag">You are here</span> : null}</span>
+      </a>
+    </Tooltip>
   );
 }
 
@@ -268,12 +281,6 @@ export function Timeline({archive, selected, highlight, lastHighlight, inView, i
   const here = highlight ? highlight.turns[0].index : isOpenPage ? selected : -1;
   // The tag takes the place of a date it would touch.
   const isUnderTag = (index) => here >= 0 && Math.abs(index - here) * column < 62;
-  const places = useMemo(() => {
-    const long = highlights.filter((item) => !fitsBar(item, column));
-    const placed = placeTitles(long.map((item) => (item.turns[0].index + 0.5) * column), {width: TITLE_WIDTH, total, first: long.indexOf(highlight)});
-    return new Map(long.map((item, index) => [item, placed[index]]));
-  }, [archive, column, total, highlight]);
-  const titleRows = Math.max(0, ...[...places.values()].map((place) => place.tier + 1));
 
   const kinds = useMemo(() => {
     const present = new Set(archive.turns.map(pointKind));
@@ -298,10 +305,10 @@ export function Timeline({archive, selected, highlight, lastHighlight, inView, i
           <SizeButton isSmall={isSmall} onSmall={onSmall} />
         </HStack>
       </HStack>
-      <div className="line" hidden={isSmall} style={{'--bar': places.size < highlights.length ? '36px' : '22px'}}>
+      <div className="line" hidden={isSmall}>
       <Steps archive={archive} step={step} />
       <section className="scroller" ref={scroller}>
-        <section className="track" style={{'--turns': archive.turns.length, '--end': hasEnd ? '24px' : '0px', '--title-rows': titleRows}}>
+        <section className="track" style={{'--turns': archive.turns.length, '--end': hasEnd ? '24px' : '0px'}}>
           {highlights.length ? (
             <ol className="spans" aria-label="Highlights">
               {highlights.map((item) => (
@@ -311,12 +318,12 @@ export function Timeline({archive, selected, highlight, lastHighlight, inView, i
                   isOpen={item === highlight}
                   holdsPrompt={isOpenPage && turn.highlight === item}
                   isTabStop={item.index === lastHighlight}
-                  isTitled={!cards && places.get(item)?.tier >= 0}
+                  isThin={!cards}
                   onHover={setHovered}
                 />
               ))}
               {cards ? null : highlights.map((item) => (
-                <Milestone key={item.id} highlight={item} place={places.get(item)} column={column} isOpen={item === highlight} onHover={setHovered} />
+                <Milestone key={item.id} highlight={item} isOpen={item === highlight} />
               ))}
             </ol>
           ) : null}

@@ -54,7 +54,7 @@ const SHARED = {
 const BRANCHES = [
   branch('feature/photo-sizes', {
     from: 7.2, at: [6.9, 5.8, 3.1, 0.2], current: true, mine: true, prompts: 16, shared: true,
-    summary: 'Adding a photo used to be slow and could fail without a word. Each photo is now saved at three widths, uploads that fail are tried again, and the size limit is 20 MB.',
+    summary: 'The app must save each photo at three widths, so that adding one is quick.\nThe app must try a failed upload again by itself.\nThe app must accept photos of up to 20 MB.\nNot finished: The app must show a blurred preview while a photo loads.',
     highlights: [['One photo became three sizes', 6.9, 'h-three-widths'], ['Dropped the memory cache and retried uploads instead', 5.1, 'h-retry'], ['Tests now use real photos', 4.9, 'h-samples'], ['A blurred preview was tried', 0.3, 'h-preview']],
   }),
   branch('feature/shared-albums', {

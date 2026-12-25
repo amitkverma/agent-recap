@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import test from 'node:test';
 import {buildArchive} from './archive.js';
-import {branchHref, eventHref, highlightHref, parseRoute, promptHref, REPO_HREF} from './route.js';
+import {branchHref, eventHref, filesHref, highlightHref, parseRoute, promptHref, REPO_HREF, stepHref} from './route.js';
 
 test('opens the repo when the link names nothing', () => {
   for (const hash of ['', '#', '#/', REPO_HREF]) assert.deepEqual(parseRoute(hash), {page: 'repo'});
@@ -11,6 +11,9 @@ test('opens the repo when the link names nothing', () => {
 test('carries any branch name through its link', () => {
   for (const id of ['main', 'feature/a/b', 'fix/x~0123456789ab', 'a%2Fb', 'wéird #?& name', '分支']) {
     assert.deepEqual(parseRoute(branchHref(id)), {page: 'branch', branch: id, target: null});
+    assert.deepEqual(parseRoute(filesHref(id)), {page: 'files', branch: id});
+    assert.deepEqual(parseRoute(stepHref(id, 'design')), {page: 'design', branch: id});
+    assert.deepEqual(parseRoute(stepHref(id, 'change')), {page: 'change', branch: id});
     assert.deepEqual(parseRoute(promptHref(id, 'p/1')), {page: 'prompt', branch: id, id: 'p/1'});
     assert.deepEqual(parseRoute(highlightHref(id, 'h-1')), {page: 'highlight', branch: id, id: 'h-1'});
     assert.deepEqual(parseRoute(eventHref(id, 'commit/abc')), {page: 'branch', branch: id, target: 'commit/abc'});

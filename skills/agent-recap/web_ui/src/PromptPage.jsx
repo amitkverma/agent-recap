@@ -1,5 +1,4 @@
 import {useState} from 'react';
-import {Button} from '@astryxdesign/core/Button';
 import {Heading} from '@astryxdesign/core/Heading';
 import {HStack} from '@astryxdesign/core/HStack';
 import {Link} from '@astryxdesign/core/Link';
@@ -8,7 +7,7 @@ import {Token} from '@astryxdesign/core/Token';
 import {VStack} from '@astryxdesign/core/VStack';
 import {labelMeaning, noFilesReason, noReplyReason} from './lib/archive.js';
 import {count, formatDuration, formatMoment, formatTokens} from './lib/format.js';
-import {FileList, Fold, Message, Panel, Path, TurnTokens} from './parts.jsx';
+import {FileList, Fold, Message, Panel, ToolsAndSkills, TurnTokens} from './parts.jsx';
 
 function OutsideChanges({changes, when}) {
   const [isOpen, setOpen] = useState(false);
@@ -27,11 +26,8 @@ function OutsideChanges({changes, when}) {
   );
 }
 
-export function PromptPage({archive, turn, onStep}) {
-  const {turns, outside, branch} = archive;
-  const previous = turns[turn.index - 1];
-  const next = turns[turn.index + 1];
-  const tools = Object.entries(turn.tools || {}).sort((a, b) => b[1] - a[1]);
+export function PromptPage({archive, turn}) {
+  const {turns, outside} = archive;
   const facts = [
     formatMoment(turn.started_at),
     formatDuration(turn.started_at, turn.ended_at),
@@ -43,13 +39,6 @@ export function PromptPage({archive, turn, onStep}) {
   return (
     <VStack gap={6}>
       <VStack gap={3}>
-        <HStack gap={3} align="center" justify="between" wrap="wrap">
-          <Path repo={archive.repo} branch={{name: branch.name, href: archive.href}}>{`Prompt ${turn.number}`}</Path>
-          <HStack gap={2}>
-            {previous ? <Button size="sm" label="Previous prompt" href={previous.href} onClick={onStep}>Previous</Button> : null}
-            {next ? <Button size="sm" label="Next prompt" href={next.href} onClick={onStep}>Next</Button> : null}
-          </HStack>
-        </HStack>
         <HStack gap={3} align="center" wrap="wrap">
           <Heading level={1} id="page-title" tabIndex={-1}>Prompt {turn.number} of {turns.length}</Heading>
           <TurnTokens turn={turn} />
@@ -69,7 +58,7 @@ export function PromptPage({archive, turn, onStep}) {
           <Text display="block">Another session was working in the same folder, so some changes may belong to it.</Text>
         ) : null}
       </VStack>
-      {/* A new prompt starts fresh here, while Previous and Next above keep their focus. */}
+      {/* A new prompt starts fresh here, while the bar above keeps its focus. */}
       <section className="columns" key={turn.id}>
         <VStack gap={4}>
           <OutsideChanges when="before" changes={outside.filter((change) => change.slot === turn.index)} />
@@ -116,13 +105,7 @@ export function PromptPage({archive, turn, onStep}) {
               </ul>
             </Panel>
           ) : null}
-          {tools.length ? (
-            <Panel title="Tools used">
-              <HStack gap={2} wrap="wrap">
-                {tools.map(([name, uses]) => <Token key={name} size="sm" color="gray" label={`${name} ${uses}`} />)}
-              </HStack>
-            </Panel>
-          ) : null}
+          <ToolsAndSkills turns={[turn]} />
           {turn.subagents?.length ? (
             <Panel title="Subagents">
               <ul className="overview">

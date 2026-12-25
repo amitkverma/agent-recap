@@ -223,7 +223,7 @@ export function RepoTimeline({repo}) {
     <nav className="repo-timeline" aria-label={`Timeline of ${lastPeriod(repo.days)}`}>
       <Text type="supporting" display="block">{summary}</Text>
       {layout ? (
-        <ul className="legend shown">
+        <ul className="legend">
           {kindsIn(repo, layout).map((kind) => (
             <li key={kind}><span className={`key ${kind}`} aria-hidden="true" /><Text type="supporting">{LEGEND[kind]}</Text></li>
           ))}

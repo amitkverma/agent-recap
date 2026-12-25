@@ -4,7 +4,7 @@ import {loadSample} from '../sample-repo.js';
 import {buildArchive, noPromptsNotice} from './archive.js';
 import {writingStatus} from './highlights.js';
 import {
-  alsoShared, commitsText, excerptTitle, isHighlightStrip, noSharedCommitsReason, notFoundText, ownPromptsText, sharedFacts, sharedNote,
+  commitsText, excerptTitle, isHighlightStrip, noSharedCommitsReason, notFoundText, ownPromptsText, sharedFacts, sharedNote,
 } from './shared.js';
 
 const ID = 'feature/map-view';
@@ -62,8 +62,6 @@ test("names nobody for a file that isn't committed yet", () => {
   assert.match(note, /The file says the last test run had 41 passed and 1 failed\./);
   assert.match(note, /haven't been checked/);
   assert.doesNotMatch(note, /shared by|null/i);
-  const own = withShared({committed: false, by: null, at: null, used: false});
-  assert.equal(alsoShared(own), "There is also a recap of this branch in a file that isn't committed yet. This page shows the one made on this machine.");
 });
 
 test('leaves out a test run without both counts', () => {
@@ -81,16 +79,13 @@ test('never credits the user, or says anything was recorded', () => {
   assert.equal(writingStatus(archive).state, 'shared');
 });
 
-test("shows the user's own text when there is any, and mentions the shared file", () => {
+test("shows the user's own text when there is any", () => {
   const own = sample({
     branch: {...data.branch, recorded: true, shared: {...data.branch.shared, used: false}},
     writing: {state: 'current', covered: 1, of: 1}, turns: [TURN], highlights: [{id: 'a', title: 'Mine', turns: ['t1']}],
   });
   assert.equal(own.isShared, false);
-  assert.equal(writingStatus(own).state, 'current');
-  assert.match(alsoShared(own), /^A recap of this branch was also shared by Mei Tan, Nov .*This page shows the one made on this machine\.$/);
-  assert.equal(alsoShared(sample()), '');
-  assert.equal(alsoShared(buildArchive({version: 2, branch: {name: 'b'}})), '');
+  assert.equal(writingStatus(own).state, 'written');
 });
 
 test('keeps recorded prompts apart from shared text above them', () => {

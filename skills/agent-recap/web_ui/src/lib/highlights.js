@@ -1,4 +1,3 @@
-import {count, formatMoment} from './format.js';
 import {cleanHighlight, cleanIntent, cleanSummary} from './shared.js';
 
 /** Runs of neighbouring Turns, as places on the page: Turns 1, 2 and 5 give 0–1 and 4–4. */
@@ -104,6 +103,9 @@ export function buildWriting(data, turnById) {
   return {
     writing: data.writing || {state: 'none'},
     summary: data.summary || '',
+    design: data.design
+      ? {...data.design, decisions: data.design.decisions.map((item) => ({text: item.text, ...turnsFrom(item.turns, turnById)}))}
+      : null,
     intent: (data.intent || []).map((item) => ({text: item.text, ...turnsFrom(item.turns, turnById)})),
     highlights,
     highlightById,
@@ -118,51 +120,24 @@ function buildShared(data) {
   return {
     writing: data.writing || {state: 'shared'},
     summary: cleanSummary(data.summary),
+    // Never part of a shared file.
+    design: null,
     intent: cleanIntent(data.intent),
     highlights,
     highlightById: new Map(highlights.map((highlight) => [highlight.id, highlight])),
   };
 }
 
-/** How far the written text can be trusted to cover the branch, or null when there are no prompts. */
+/** Whose text the page shows: 'shared', 'written', 'none' with what to do about it, or null when there are no prompts. */
 export function writingStatus({writing, summary, intent, highlights, turns, isShared}) {
   if (isShared) return {state: 'shared', text: '', detail: ''};
   if (!turns.length) return null;
-  if (!summary && !intent.length && !highlights.length) {
-    return {
-      state: 'none',
-      text: 'Not summarised yet',
-      detail: writing.of === 0 ? 'No prompt here has anything to write about yet.' : 'Run /agent-recap to have a summary written.',
-    };
-  }
-  const {covered, of, left_out: leftOut} = writing;
-  if (writing.state === 'behind') {
-    const hasCount = covered < of;
-    return {
-      state: 'behind',
-      text: hasCount ? `Covers ${covered} of ${of} prompts` : 'Behind the latest prompts',
-      detail: [
-        'Run /agent-recap to bring it up to date.',
-        // Otherwise the total would disagree with the number of prompts on the page.
-        hasCount && leftOut > 0 && `${leftOut} more ${leftOut === 1 ? "isn't" : "aren't"} counted: still in progress, or a run of /agent-recap itself.`,
-      ].filter(Boolean).join(' '),
-    };
-  }
-  return {state: 'current', text: '', detail: ''};
-}
-
-/** Who wrote the summary, intent and highlights, and when. The user's summary has its own date. */
-export function authorText({writing, summary}) {
-  const at = formatMoment(writing.written_at);
-  const agent = `from the recorded prompts and replies${at ? `, ${at}` : ''}.`;
-  if (!writing.edited || !summary) return `Written by an agent ${agent}`;
-  const changed = formatMoment(writing.summary_at);
-  const behind = writing.summary_behind;
-  return [
-    `You changed the summary${changed ? `, ${changed}` : ''}.`,
-    behind > 0 && `${count(behind, 'later prompt')} ${behind === 1 ? "isn't" : "aren't"} reflected in it.`,
-    `An agent wrote the rest ${agent}`,
-  ].filter(Boolean).join(' ');
+  if (summary || intent.length || highlights.length) return {state: 'written', text: '', detail: ''};
+  return {
+    state: 'none',
+    text: 'Not summarised yet',
+    detail: writing.of === 0 ? 'No prompt here has anything to write about yet.' : 'Run /agent-recap to have a summary written.',
+  };
 }
 
 /** What the user changed in a highlight, such as "title changed by you", or ''. */

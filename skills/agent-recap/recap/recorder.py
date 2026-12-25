@@ -337,6 +337,10 @@ class _Recorder:
         if call not in self.me["seen"]:
             self.me["seen"][call] = turn_id
             turn["tools"][name] = turn["tools"].get(name, 0) + 1
+            skill = testruns.skill_name(name, self.payload.get("tool_input"))
+            if skill:
+                skills = turn.setdefault("skills", {})
+                skills[skill] = skills.get(skill, 0) + 1
         if not _text(self.payload, "agent_id"):
             turn["model"] = _text(self.payload, "model") or turn["model"]
         if event != "PreToolUse":

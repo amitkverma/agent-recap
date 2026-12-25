@@ -195,3 +195,9 @@ def _counts(command, output):
         passed += int(ran) - int(bad)
         failed += int(bad)
     return (passed, failed) if found and passed + failed else None
+
+
+def skill_name(tool, given):
+    """The skill a Skill tool call runs, or None. Its arguments are never kept."""
+    name = given.get("skill") if tool == "Skill" and isinstance(given, dict) else None
+    return name if isinstance(name, str) and re.fullmatch(r"[\w:.-]{1,100}", name) else None

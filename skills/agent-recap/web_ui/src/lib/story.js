@@ -1,3 +1,4 @@
+import {formatNumber} from './format.js';
 import {oneLine} from './text.js';
 
 /** "feature/photo-sizes" as people say it: "Photo sizes". What comes before the last slash is a kind, not a name. */
@@ -42,6 +43,20 @@ export function branchFiles(commits) {
     }
   }
   return [...byPath.values()].sort((a, b) => isShown(b) - isShown(a) || b.added + b.removed - a.added - a.removed || a.path.localeCompare(b.path));
+}
+
+export const filesName = (files) => (files === 1 ? '1 file changed' : `${formatNumber(files)} files changed`);
+
+// Letters outside Latin scripts can be twice as wide.
+const letters = (text) => [...text].reduce((sum, letter) => sum + (letter.codePointAt(0) > 0x2e7f ? 2 : 1), 0);
+
+// From here on a bar's two lines show as much of a title as there would be room for above it.
+const WIDE_BAR = 132;
+
+/** Whether a highlight's title goes in its bar, over prompts `column` pixels wide each. */
+export function fitsBar({title, runs}, column) {
+  const width = Math.max(...runs.map((run) => run.to - run.from + 1)) * column;
+  return width >= WIDE_BAR || letters(title) * 7 + 34 <= width;
 }
 
 /**

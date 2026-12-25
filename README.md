@@ -2,7 +2,7 @@
 
 **See the story of a repo and its branches: what was wanted, what was decided, and the prompts behind each commit.**
 
-Agent Recap records your Claude Code sessions in the repos you choose. `/agent-recap` then opens a page on your own machine with a plain summary of the branch, its intent and up to seven highlights, followed by the commits, prompts, replies and code changes behind them. One level up, a timeline shows the repo's recent branches: who owns each, and whether it is merged, open or gone quiet.
+Agent Recap records your Claude Code sessions in the repos you choose. `/agent-recap` then opens a page on your own machine with the functional requirements the branch meets, its intent and up to seven highlights, followed by the commits, prompts, replies and code changes behind them. One level up, a timeline shows the repo's recent branches: who owns each, and whether it is merged, open or gone quiet.
 
 You need Python 3.9 or newer, git, and macOS or Linux. There is nothing else to install.
 
@@ -42,7 +42,7 @@ The skill only runs when you call it. You can also ask it for another branch, to
 ### Reading the page
 
 1. **Pick a branch.** On a branch, `/agent-recap` takes you straight to it. On the main branch you get the repo page, with your current or latest branch on top.
-2. **Read its story.** The summary says what the branch became. The highlights are the decisions that shaped it, each with a few words of the conversation behind it. Below them are the files that changed.
+2. **Read its story.** The timeline opens with three steps. *Understanding requirements* has the functional and non-functional requirements, the documents, key decisions and ADRs, and marks what isn't finished. *Understanding technical design decisions* has the architecture as a diagram with new and changed parts marked, the changed files as a tree, and the main components and interfaces. *Understanding the change* has the files, the intent, the tools used and the highlights. The highlights come next: the decisions that shaped it, each with a few words of the conversation behind it. The last step on the timeline is the files that changed, where **Close review** takes you back to all branches. Click a commit on the timeline to see its prompts and files.
 3. **Check the evidence.** Open a highlight to see the whole conversation, and pick a file to see what changed in it. "Zoom in to every prompt" shows the prompts between the highlights.
 
 Escape goes up one level, and the arrow keys move through prompts and highlights. "How it works" at the top right, or the `?` key, explains the page and lists what you can ask `/agent-recap` to do, ready to copy. The page itself changes nothing.
@@ -62,6 +62,7 @@ Branches you never recorded appear too, with their commits but no prompts. It re
 
 Nothing is shared unless you ask. When you ask `/agent-recap` to share a branch, it shows you exactly what the file would hold, and writes `.agent-recap/<branch>.json` in your repo only after you agree. You review it, commit it and push it yourself. Teammates who have agent-recap then see your summary and highlights beside the commits in their own clone, even after a rebase or squash.
 
+- **Not in the file:** the design, so the non-functional requirements, key decisions, architecture, modules and interfaces stay on your machine.
 - **In the file:** the summary, intent, highlights with their reasons, dates, the names of committed files, prompt and test counts, and short fingerprints of some committed lines, used to find the commits.
 - **Not in the file:** prompts, replies, code changes, and the names of files that were never committed. You can add an excerpt of a prompt or reply, one at a time.
 - **Check it first:** the file is as public as your repo, and an agent wrote the summary, so it may mention something you'd rather keep private, or work you never committed. The fingerprints can also confirm a guess about a line, so push the branch's commits before or together with the file. Known key patterns are hidden, but that is a safety net, not a guarantee.
@@ -112,6 +113,14 @@ python3 ~/.claude/skills/agent-recap/recap <command>
 | `delete --all` | Deletes everything recorded for this repo, and turns it off |
 | `off` | Stops recording this repo and keeps its recordings |
 
+### Documents and tickets
+
+A branch's page lists its PRD, ADRs, technical spec and Jira tickets. It finds documents by their file or folder name, such as `docs/prd/`, `docs/adr/`, `docs/decisions/`, `specs/` or `tech-spec.md`, if the branch changed them or a prompt or commit names their path. They link to GitHub or GitLab once pushed. Tickets come from the branch's name, commit messages and prompts, such as `SHOP-12`. If the page can't tell where your Jira is, say so once in the repo:
+
+```bash
+git config agent-recap.jira https://your-company.atlassian.net
+```
+
 ---
 
 ## What is stored, and where
@@ -120,8 +129,8 @@ Everything is in `~/.agent-recap/`, in one folder per repo, shared by that repo'
 
 - **Your prompts and the agent's final replies**, in plain, unencrypted files. Only your user account can read them, but so can any program you run, and any backup of your home folder.
 - **The code changes each prompt made**, including work you never committed.
-- **Facts about each prompt**, such as times, branch, tools used, test counts, model and tokens.
-- **The written summary, intent and highlights**, and the shortened text the helper read.
+- **Facts about each prompt**, such as times, branch, tools and skills used, test counts, model and tokens.
+- **The written summary, design, intent and highlights**, and the shortened text the helper read.
 
 Large files, binary files and files that look like secrets, such as `.env`, are recorded by name only. Files git ignores are skipped.
 

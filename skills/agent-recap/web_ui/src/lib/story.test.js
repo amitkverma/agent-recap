@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {branchFiles, featureName, initials, keyExchange, placeTitles} from './story.js';
+import {branchFiles, featureName, fitsBar, initials, keyExchange, placeTitles} from './story.js';
 
 test('says a branch name the way people do', () => {
   assert.deepEqual(
@@ -31,6 +31,15 @@ test('lists each file of a branch once, the most changed first', () => {
   ]);
   assert.deepEqual(files.map(({path, added, removed, changes}) => [path, added, removed, changes.map(({commit}) => commit.hash).join()]),
     [['b', 5, 5, '1'], ['a', 3, 1, '1,2'], ['c', 0, 0, '2']]);
+});
+
+test('knows which titles go in their bar', () => {
+  const runs = [{from: 0, to: 0}, {from: 4, to: 6}];
+  assert.equal(fitsBar({title: 'x'.repeat(80), runs}, 50), true);
+  assert.equal(fitsBar({title: 'x'.repeat(10), runs}, 40), true);
+  assert.equal(fitsBar({title: 'x'.repeat(20), runs}, 40), false);
+  assert.equal(fitsBar({title: '写'.repeat(10), runs}, 40), false);
+  assert.equal(fitsBar({title: 'Tests', runs: runs.slice(0, 1)}, 24), false);
 });
 
 test('never lets two titles touch or leave the line, and always shows the open one', () => {

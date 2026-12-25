@@ -4,6 +4,8 @@ import {Button} from '@astryxdesign/core/Button';
 import {Collapsible} from '@astryxdesign/core/Collapsible';
 import {Heading} from '@astryxdesign/core/Heading';
 import {HStack} from '@astryxdesign/core/HStack';
+import {Icon} from '@astryxdesign/core/Icon';
+import {IconButton} from '@astryxdesign/core/IconButton';
 import {Link} from '@astryxdesign/core/Link';
 import {Section} from '@astryxdesign/core/Section';
 import {Text} from '@astryxdesign/core/Text';
@@ -15,7 +17,9 @@ import {parseDiff} from './lib/diff.js';
 import {count, formatMoment, formatNumber} from './lib/format.js';
 import {turnRefs} from './lib/highlights.js';
 import {REPO_HREF} from './lib/route.js';
+import {requirements} from './lib/summary.js';
 import {oneLine, parseText} from './lib/text.js';
+import {toolsAndSkills} from './lib/tools.js';
 
 const LONG_DIFF = 400;
 const LONG_TEXT = 6000;
@@ -28,14 +32,31 @@ export function Changes({added, removed}) {
   );
 }
 
-/** The way back up: the repo, then the branch, then the page itself. */
-export function Path({repo, branch, children}) {
+/** Always in sight on a branch's pages: how the reader got here, and the way to the stops on either side. */
+export function PathBar({repo, trail, position, previous = null, next = null, onStep}) {
   return (
-    <Breadcrumbs label="Path" className="path">
-      <BreadcrumbItem href={REPO_HREF}>{repo || 'All branches'}</BreadcrumbItem>
-      {branch ? <BreadcrumbItem href={branch.href}>{branch.name}</BreadcrumbItem> : null}
-      <BreadcrumbItem isCurrent>{children}</BreadcrumbItem>
-    </Breadcrumbs>
+    <div className="path-bar">
+      <div className="path-inner">
+        {onStep ? (
+          <span className="path-steps">
+            <IconButton size="sm" label={previous ? `Back to ${previous.name}` : 'Nothing before this'} icon={<Icon icon="chevronLeft" />} isDisabled={!previous} onClick={() => onStep(previous)} />
+            <IconButton size="sm" label={next ? `On to ${next.name}` : 'Nothing after this'} icon={<Icon icon="chevronRight" />} isDisabled={!next} onClick={() => onStep(next)} />
+          </span>
+        ) : null}
+        <Breadcrumbs label="You are here" className="path">
+          <BreadcrumbItem href={REPO_HREF}>{repo || 'All branches'}</BreadcrumbItem>
+          {trail.map(({label, number, href}, index) => (
+            <BreadcrumbItem key={index} {...(index === trail.length - 1 ? {isCurrent: true} : {href})}>
+              <span className="crumb" title={label}>
+                {number ? <span className="crumb-number">{number}</span> : null}
+                <span className="crumb-label">{label}</span>
+              </span>
+            </BreadcrumbItem>
+          ))}
+        </Breadcrumbs>
+        {position ? <span className="path-position">{position}</span> : null}
+      </div>
+    </div>
   );
 }
 
@@ -62,6 +83,26 @@ export function Panel({title, hint, children}) {
       {children}
     </VStack>
   );
+}
+
+/** A yes or no the reader chose, kept for their next visit. */
+export function useRemembered(key) {
+  const [isOn, setOn] = useState(() => {
+    try {
+      return window.localStorage.getItem(key) === 'yes';
+    } catch {
+      return false;
+    }
+  });
+  const choose = (value) => {
+    setOn(value);
+    try {
+      window.localStorage.setItem(key, value ? 'yes' : 'no');
+    } catch {
+      // Storage can be turned off. The choice then lasts until the page is left.
+    }
+  };
+  return [isOn, choose];
 }
 
 /** A row that opens. What's inside is built only while it is open. */
@@ -285,6 +326,37 @@ export function PromptLinks({turns}) {
               <TurnTokens turn={turn} />
             </HStack>
           </VStack>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** The skills and tools the agent used over some prompts, with how often. */
+export function ToolsAndSkills({turns}) {
+  const {skills, tools} = toolsAndSkills(turns);
+  if (!skills.length && !tools.length) return null;
+  const token = (color) => ({name, uses}) => <li key={name}><Token size="sm" color={color} label={`${name} ${uses}`} /></li>;
+  return (
+    <Panel title={!skills.length ? 'Tools used' : tools.length ? 'Tools and skills used' : 'Skills used'}>
+      <ul className="tokens">
+        {skills.map(token('purple'))}
+        {tools.map(token('gray'))}
+      </ul>
+    </Panel>
+  );
+}
+
+/** A branch's summary: its functional requirements as a list, or the paragraph it is. */
+export function Summary({text, size}) {
+  const items = requirements(text);
+  if (!items) return <Text size={size} as="p" display="block" className="written">{text}</Text>;
+  return (
+    <ul className="requirements">
+      {items.map((item, index) => (
+        <li key={index}>
+          <Text className="written">{item.text}</Text>
+          {item.isFinished ? null : <>{' '}<Token size="sm" color="orange" label="Not finished" /></>}
         </li>
       ))}
     </ul>

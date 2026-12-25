@@ -647,7 +647,7 @@ class LinkingTest(RecapTest):
             self.store.add_outside({"from": self.stamp(0), "to": self.stamp(1), "branch": branch,
                                     "checkout": self.repo, "files": []})
         data = self.page()
-        self.assertEqual(set(data), {"version", "generated_at", "repo", "branch", "summary", "intent",
+        self.assertEqual(set(data), {"version", "generated_at", "repo", "branch", "summary", "design", "intent", "documents",
                                      "highlights", "writing", "commits", "turns", "outside"})
         self.assertEqual(data["branch"]["base"], "main")
         self.assertEqual(data["branch"]["owner"], "Asha")

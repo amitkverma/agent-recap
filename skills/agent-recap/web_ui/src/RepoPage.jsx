@@ -15,7 +15,7 @@ import {count, formatDate, formatNumber} from './lib/format.js';
 import {builtText, countsText, featuredBranch, filterBranches, lastPeriod, noMatchText, olderText, PERIODS, periodName, repoNotices} from './lib/repo.js';
 import {featureName} from './lib/story.js';
 import {Command, Intro} from './Help.jsx';
-import {Panel} from './parts.jsx';
+import {Panel, Summary} from './parts.jsx';
 import {RepoTimeline} from './RepoTimeline.jsx';
 
 const LIST_LIMIT = 50;
@@ -67,7 +67,7 @@ function Featured({title, branch}) {
             <Text type="code" color="secondary">{branch.name}</Text>
           </HStack>
         </VStack>
-        {summary ? <Text display="block" className="written">{summary}</Text> : !branch.recorded ? null : (
+        {summary ? <Summary text={summary} /> : !branch.recorded ? null : (
           <VStack gap={2}>
             <Text display="block" className="written">This branch has no summary yet. To get one, type this in Claude Code while on the branch:</Text>
             <Command text="/agent-recap" />

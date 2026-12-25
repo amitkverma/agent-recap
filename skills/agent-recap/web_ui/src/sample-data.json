@@ -11,7 +11,13 @@
   "recorded": true,
   "recovered": true,
   "since": null,
-  "shared": {"by": "Tom Okafor", "at": "2026-11-08T15:20:00Z", "used": false, "prompts": 9, "tests": null},
+  "shared": {
+   "by": "Tom Okafor",
+   "at": "2026-11-08T15:20:00Z",
+   "used": false,
+   "prompts": 9,
+   "tests": null
+  },
   "started_at": "2026-11-02T09:12:00Z",
   "ended_at": "2026-11-09T09:41:00Z"
  },
@@ -25,7 +31,184 @@
   "summary_at": "2026-11-09T09:22:00Z",
   "summary_behind": 2
  },
- "summary": "Adding a photo used to be slow and could fail without a word. Each photo is now saved at three widths, uploads that fail are tried again, and the size limit is 20 MB. A blurred preview was started, but it is not finished, and no commit was found for it.",
+ "summary": "The app must save each photo at three widths, so that adding one is quick.\nThe app must try a failed upload again by itself.\nThe app must accept photos of up to 20 MB.\nNot finished: The app must show a blurred preview while a photo loads.",
+ "design": {
+  "quality": [
+   "Adding a photo must feel quick, even on a slow phone.",
+   "Big photos must not fill up memory.",
+   "A small photo must never be made larger."
+  ],
+  "decisions": [
+   {
+    "text": "Save three widths, 320, 640 and 1280, instead of one, so that the page can load the smallest that fits.",
+    "turns": [
+     "turn-02"
+    ]
+   },
+   {
+    "text": "Try failed uploads again instead of keeping photos in memory, because big photos would fill it.",
+    "turns": [
+     "turn-06"
+    ]
+   },
+   {
+    "text": "Fix the failing tests and leave the sizes as they are.",
+    "turns": [
+     "turn-03"
+    ]
+   }
+  ],
+  "architecture": "Photos are never kept in memory between uploads: a failed one is read again from the phone.\nThe page picks a width by name, so the uploader and the page only share src/names.js.",
+  "modules": [
+   {
+    "name": "src/resize.js",
+    "text": "makes up to three widths, never scales up"
+   },
+   {
+    "name": "src/queue.js",
+    "text": "tries failed uploads again, waiting longer each time"
+   },
+   {
+    "name": "src/upload.js",
+    "text": "accepts up to 20 MB and saves every width"
+   },
+   {
+    "name": "src/names.js",
+    "text": "names each saved width"
+   },
+   {
+    "name": "docs/uploads.md",
+    "text": "tells people the limit"
+   }
+  ],
+  "interfaces": [
+   {
+    "name": "resize",
+    "text": "Takes one photo and gives back one file per width. A photo narrower than 320 pixels gives back only itself.",
+    "code": "export async function resize(file) {\n  // SIZES = [320, 640, 1280]\n  ...\n}"
+   },
+   {
+    "name": "Upload queue",
+    "text": "Takes an upload and reports whether it was saved, or failed after three tries.",
+    "code": ""
+   },
+   {
+    "name": "sizeName",
+    "text": "Takes a photo's name and a width, and gives the name of the saved file.",
+    "code": "export const sizeName = (name, width) => ..."
+   }
+  ],
+  "diagram": {
+   "parts": [
+    {
+     "id": "person",
+     "name": "Person adds a photo",
+     "text": "",
+     "group": "",
+     "kind": "outside",
+     "change": ""
+    },
+    {
+     "id": "size",
+     "name": "Under 20 MB?",
+     "text": "",
+     "group": "Uploader",
+     "kind": "decision",
+     "change": "changed"
+    },
+    {
+     "id": "resize",
+     "name": "resize()",
+     "text": "up to three widths",
+     "group": "Uploader",
+     "kind": "step",
+     "change": "changed"
+    },
+    {
+     "id": "names",
+     "name": "sizeName()",
+     "text": "names each width",
+     "group": "Uploader",
+     "kind": "step",
+     "change": "new"
+    },
+    {
+     "id": "queue",
+     "name": "Upload queue",
+     "text": "tries three times, waits longer each time",
+     "group": "Uploader",
+     "kind": "step",
+     "change": "new"
+    },
+    {
+     "id": "store",
+     "name": "Photo storage",
+     "text": "",
+     "group": "",
+     "kind": "store",
+     "change": ""
+    },
+    {
+     "id": "page",
+     "name": "Album page",
+     "text": "loads the smallest that fits",
+     "group": "",
+     "kind": "step",
+     "change": ""
+    },
+    {
+     "id": "error",
+     "name": "Message with the limit",
+     "text": "",
+     "group": "",
+     "kind": "step",
+     "change": ""
+    }
+   ],
+   "links": [
+    {
+     "from": "person",
+     "to": "size",
+     "text": "photo"
+    },
+    {
+     "from": "size",
+     "to": "resize",
+     "text": "yes"
+    },
+    {
+     "from": "size",
+     "to": "error",
+     "text": "no"
+    },
+    {
+     "from": "resize",
+     "to": "names",
+     "text": ""
+    },
+    {
+     "from": "names",
+     "to": "queue",
+     "text": ""
+    },
+    {
+     "from": "queue",
+     "to": "store",
+     "text": "saved"
+    },
+    {
+     "from": "queue",
+     "to": "queue",
+     "text": "failed, try again"
+    },
+    {
+     "from": "store",
+     "to": "page",
+     "text": ""
+    }
+   ]
+  }
+ },
  "intent": [
   {
    "text": "Make adding a photo feel quick, even on a slow phone.",
@@ -160,6 +343,55 @@
    "pinned": false,
    "gone": 1,
    "edited": []
+  }
+ ],
+ "documents": [
+  {
+   "kind": "prd",
+   "items": [
+    {
+     "name": "photo-sizes.md",
+     "path": "docs/prd/photo-sizes.md",
+     "url": "https://github.com/example/photo-album/blob/main/docs/prd/photo-sizes.md",
+     "why": null
+    }
+   ],
+   "more": 0
+  },
+  {
+   "kind": "adr",
+   "items": [
+    {
+     "name": "0004-three-sizes.md",
+     "path": "docs/adr/0004-three-sizes.md",
+     "url": "https://github.com/example/photo-album/blob/feature/photo-sizes/docs/adr/0004-three-sizes.md",
+     "why": null
+    },
+    {
+     "name": "0005-retry-uploads.md",
+     "path": "docs/adr/0005-retry-uploads.md",
+     "url": null,
+     "why": "not_pushed"
+    }
+   ],
+   "more": 0
+  },
+  {
+   "kind": "spec",
+   "items": [],
+   "more": 0
+  },
+  {
+   "kind": "jira",
+   "items": [
+    {
+     "name": "PHOTO-128",
+     "path": null,
+     "url": "https://example.atlassian.net/browse/PHOTO-128",
+     "why": null
+    }
+   ],
+   "more": 0
   }
  ],
  "commits": [
@@ -715,7 +947,8 @@
    "branch": "feature/photo-sizes",
    "tools": {
     "Bash": 7,
-    "Write": 1
+    "Write": 1,
+    "Skill": 1
    },
    "subagents": [],
    "model": "claude-sonnet",
@@ -771,7 +1004,10 @@
     "5c50dcd05c50dcd05c50dcd05c50dcd05c50dcd0"
    ],
    "label": null,
-   "under": null
+   "under": null,
+   "skills": {
+    "tdd": 1
+   }
   },
   {
    "id": "turn-09",

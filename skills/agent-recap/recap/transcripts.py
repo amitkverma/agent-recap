@@ -407,7 +407,7 @@ class _Turn:
         self.started_at = self.ended_at = row.get("timestamp")
         self.reply = self.reply_message = self.model = self.tokens = None
         self.interrupted = self.finished = self.last = False
-        self.tools = collections.Counter()
+        self.tools, self.skills = collections.Counter(), collections.Counter()
         self.subagents = []
         self.tests = []
         self.edits = []
@@ -431,6 +431,8 @@ class _Turn:
             "head_before": None, "head_after": None,
             "tools": dict(self.tools), "subagents": self.subagents,
             "model": self.model, "tokens": self.tokens, "tests": self.tests, "shared": False}
+        if self.skills:
+            turn["skills"] = dict(self.skills)
         if self.interrupted:
             turn["ended_by"] = "user"
         return turn, _patch(self.edits, places), bool(self.prompt_id)
@@ -590,6 +592,9 @@ class _Reader:
                 command = (block.get("input") or {}).get("command")
                 self.calls[block.get("id")] = (turn, block.get("name"), command)
                 turn.tools[str(block.get("name"))] += 1
+                skill = testruns.skill_name(block.get("name"), block.get("input"))
+                if skill:
+                    turn.skills[skill] += 1
 
     def _result(self, row, turn, main):
         block = next(b for b in _blocks(row) if b.get("type") == "tool_result")

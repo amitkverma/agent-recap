@@ -6,12 +6,13 @@ import {Link} from '@astryxdesign/core/Link';
 import {Text} from '@astryxdesign/core/Text';
 import {BranchScreen} from './BranchScreen.jsx';
 import {Header, isHelpOpen} from './Help.jsx';
-import {Notice, Path} from './parts.jsx';
+import {Notice, PathBar} from './parts.jsx';
 import {RepoPage} from './RepoPage.jsx';
 import {buildArchive, dataProblem} from './lib/archive.js';
 import {branchUrl, createLoader, loadJson, repoUrl} from './lib/load.js';
 import {buildRepo, repoProblem} from './lib/repo.js';
 import {parseRoute, REPO_HREF} from './lib/route.js';
+import {isBranchPage} from './lib/steps.js';
 import {readView, writeView} from './lib/view.js';
 
 const VIEW_KEY = 'agent-recap-view';
@@ -58,7 +59,7 @@ function useAnswer(loader, url) {
 }
 
 /** A page with no branch or repo to draw: one is loading, can't be shown, or was never there. */
-function NoticeScreen({name, isArrival, isBusy = false, ...notice}) {
+function NoticeScreen({name, isArrival, isBusy = false, bar = null, ...notice}) {
   useEffect(() => {
     const onKeyDown = (event) => {
       if (event.key === 'Escape' && !event.defaultPrevented && !isHelpOpen()) window.location.hash = REPO_HREF;
@@ -75,6 +76,7 @@ function NoticeScreen({name, isArrival, isBusy = false, ...notice}) {
 
   return (
     <AppShell height="auto" variant="section" contentPadding={0}>
+      {bar}
       <section className="page" aria-busy={isBusy}><Notice {...notice} /></section>
     </AppShell>
   );
@@ -146,7 +148,7 @@ function Pages() {
       const next = parseRoute(window.location.hash);
       if (left.page === 'repo') {
         places.current.repo = {scroll: window.scrollY, focus: document.activeElement?.id};
-      } else if (left.page === 'branch') {
+      } else if (isBranchPage(left.page)) {
         placeOf(left.branch).scroll = window.scrollY;
       }
       if (left.branch) places.current.repo.branch = left.branch;
@@ -210,7 +212,7 @@ function Pages() {
       name={branchName}
       isArrival={isArrival.current}
       isBusy={!branchIssue}
-      path={<Path repo={repoName.current}>Branch</Path>}
+      bar={<PathBar repo={repoName.current} trail={[{label: branchName}]} />}
       title={branchIssue ? branchIssue.title : branchName}
       detail={branchIssue ? branchIssue.detail : <span role="status">Loading this branch…</span>}
     >

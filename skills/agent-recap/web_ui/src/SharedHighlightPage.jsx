@@ -3,7 +3,6 @@ import {Link} from '@astryxdesign/core/Link';
 import {Section} from '@astryxdesign/core/Section';
 import {Text} from '@astryxdesign/core/Text';
 import {VStack} from '@astryxdesign/core/VStack';
-import {HighlightPath} from './HighlightPage.jsx';
 import {formatMoment} from './lib/format.js';
 import {excerptTitle, noSharedCommitsReason, sharedFacts, sharedNote} from './lib/shared.js';
 import {Panel} from './parts.jsx';
@@ -41,12 +40,11 @@ function FoundCommits({highlight}) {
 }
 
 /** A highlight from a file someone else committed: its words, and what this clone has to go with them. */
-export function SharedHighlightPage({archive, highlight, onStep}) {
+export function SharedHighlightPage({archive, highlight}) {
   const {title, reason, excerpts, paths} = highlight;
   return (
     <VStack gap={6}>
       <VStack gap={3}>
-        <HighlightPath archive={archive} highlight={highlight} onStep={onStep} />
         <Heading level={1} id="page-title" tabIndex={-1} className="written">{title}</Heading>
         {reason ? <Text size="lg" as="p" display="block" className="written">{reason}</Text> : null}
         <Text type="supporting" display="block">

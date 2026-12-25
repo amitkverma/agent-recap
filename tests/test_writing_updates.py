@@ -305,6 +305,83 @@ class Safeguards(WritingTest):
         self.brief()
         self.refused(high("A", "P1"), says='"brief": "CODE"')
 
+    def test_a_summary_keeps_its_lines(self):
+        self.turn("a", 1, reply="Did A")
+        self.brief()
+        self.accepted(high("A", "P1"), summary=" The app must  save.\n\n\tNot finished: It must sync.\r\n")
+        self.assertEqual(self.page()["summary"], "The app must save.\nNot finished: It must sync.")
+        self.recap("change", "--summary", "One.\nTwo.")
+        self.assertEqual(self.page()["summary"], "One.\nTwo.")
+
+    DESIGN = {"quality": ["Fast."], "decisions": [{"text": "A over B.", "turns": ["P1"]}],
+              "architecture": "One part.\n\n Another.", "modules": [{"name": "src/a.py", "text": "Adds."}],
+              "interfaces": [{"name": "add", "text": "Adds.", "code": "def add(a):\n\tif a:\n        return  a\n"}],
+              "diagram": {"parts": [{"id": "a", "name": "A", "group": " G "},
+                                    {"id": "b", "name": "B?", "text": "t", "kind": "decision", "change": "new"}],
+                          "links": [{"from": "a", "to": "b"}, {"from": "b", "to": "a", "text": "no"}]}}
+
+    def test_the_design(self):
+        self.turn("a", 1, reply="Did A")
+        self.assertNotIn("design", self.brief())
+        self.accepted(high("A", "P1"))
+        self.assertIsNone(self.page()["design"], "a text from before there was one")
+        self.turn("b", 2, reply="Did B")
+        self.assertIn('It has no "design" yet', self.brief())
+        key = self.page()["highlights"][0]["id"]
+        self.accepted(high("A", "P1", id=key), design=self.DESIGN)
+        made = {**self.DESIGN, "architecture": "One part.\nAnother.",
+                "decisions": [{"text": "A over B.", "turns": ["a"]}],
+                "interfaces": [{"name": "add", "text": "Adds.", "code": "def add(a):\n    if a:\n        return a"}],
+                "diagram": {"parts": [
+                    {"id": "a", "name": "A", "text": "", "group": "G", "kind": "step", "change": ""},
+                    {"id": "b", "name": "B?", "text": "t", "group": "", "kind": "decision", "change": "new"}],
+                    "links": [{"from": "a", "to": "b", "text": ""}, {"from": "b", "to": "a", "text": "no"}]}}
+        self.assertEqual(self.page()["design"], made)
+        self.turn("c", 3, reply="Did C")
+        self.assertIn('"decisions": [{"text": "A over B.", "turns": ["P1"]}]', self.brief())
+        self.accepted(high("A", "P1", id=key))
+        self.assertEqual(self.page()["design"], made, "kept when none is sent")
+        self.brief("--again")
+        self.accepted(high("A", "P1"))
+        self.assertIsNone(self.page()["design"])
+
+    def drawn(self, **fields):
+        parts = self.DESIGN["diagram"]["parts"]
+        return {**self.DESIGN, "diagram": {**self.DESIGN["diagram"], "parts": [{**parts[0], **fields}, parts[1]]}}
+
+    def test_a_design_without_a_diagram(self):
+        self.turn("a", 1, reply="Did A")
+        self.brief()
+        self.accepted(high("A", "P1"), design={**self.DESIGN, "diagram": None})
+        self.assertIsNone(self.page()["design"]["diagram"])
+        text = self.text()
+        del text["design"]["diagram"], text["design"]["interfaces"][0]["code"]
+        self.write_text(text)
+        self.assertEqual(self.page()["design"]["interfaces"], [{"name": "add", "text": "Adds."}])
+
+    def test_a_design_of_the_wrong_shape(self):
+        self.turn("a", 1, reply="Did A")
+        self.brief()
+        for design, says in ((3, '"design" must be an object'), ({}, '"quality" must be a list of at most 6'),
+                             ({**self.DESIGN, "extra": 1}, "is not a known key"),
+                             ({**self.DESIGN, "quality": [3]}, '"quality" must be'),
+                             ({**self.DESIGN, "architecture": None}, '"architecture" is missing'),
+                             ({**self.DESIGN, "decisions": [{"text": "A", "turns": []}]}, "Decision 1 has no Turns"),
+                             ({**self.DESIGN, "modules": [{"name": "a"}]}, 'Module 1: "text" is missing'),
+                             ({**self.DESIGN, "interfaces": [{"name": "a", "text": "b"}] * 9}, "at most 8 objects"),
+                             ({**self.DESIGN, "interfaces": [{"name": "a", "text": "b", "code": 3}]}, '"code" is missing'),
+                             ({key: value for key, value in self.DESIGN.items() if key != "diagram"},
+                              '"diagram" must be null or'),
+                             ({**self.DESIGN, "diagram": {"parts": [], "links": []}}, '"parts" is empty'),
+                             (self.drawn(id="a b"), 'Diagram part 1: "id" must be'),
+                             (self.drawn(kind=[]), '"kind" must be one of step'),
+                             (self.drawn(change="old"), '"change" must be one of new'),
+                             (self.drawn(name="n" * 61), "61 characters long. The most is 60"),
+                             (self.drawn(id="c"), 'Diagram link 1: "from" must be the "id" of a part'),
+                             ({**self.DESIGN, "diagram": {"parts": self.DESIGN["diagram"]["parts"] * 2, "links": []}},
+                              "used once")):
+            self.refused(high("A", "P1"), design=design, says=says)
+
     def test_the_date_of_the_users_summary(self):
         self.three()
         self.turn("future", 2000)

@@ -286,6 +286,14 @@ class RecoverTest(TranscriptTest):
         self.assertEqual((second["subagents"], second["tokens"]), ([], 10))
         self.assertEqual(list(self.files("p1")), ["part"])
 
+    def test_skills_are_named(self):
+        Transcript(self).prompt("Tidy up", "p1").says(
+            {"type": "tool_use", "id": "c1", "name": "Skill", "input": {"skill": "simplify", "args": "x"}},
+            stop="tool_use").says("Done.").ended().save()
+        self.recover()
+        turn, = self.turns("old")
+        self.assertEqual((turn["tools"], turn["skills"]), ({"Skill": 1}, {"simplify": 1}))
+
     def test_overlapping_sessions_are_marked(self):
         Transcript(self).prompt("One", "p1").says("a").says("b").save()
         Transcript(self, "other", start=1).prompt("Two", "p2").says("c").save()

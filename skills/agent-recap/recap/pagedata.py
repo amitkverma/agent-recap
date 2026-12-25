@@ -6,6 +6,7 @@ import re
 import sys
 from datetime import datetime, timedelta, timezone
 
+import documents
 import gitread
 import sharing
 import writing
@@ -103,6 +104,7 @@ def build(store, cwd, branch=None):
                    "started_at": min(times, key=seconds, default=None),
                    "ended_at": max(times, key=seconds, default=None)},
         **page,
+        "documents": documents.find(cwd, view.name, view.commits, view.turns, patches, [turn for _, turn in recorded]),
         "commits": commits, "turns": turns, "outside": outside,
     }
     path = store.path("page", writing.file_name(view.label) + ".json")

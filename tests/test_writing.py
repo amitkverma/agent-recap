@@ -263,8 +263,8 @@ class Saving(WritingTest):
                          (["t1", "t2"], [{"kind": "corrected", "turn": "t2"}], None, False, []))
         self.assertEqual(second["main"], {"turn": "t4", "path": "src/a.py"})
         self.assertEqual((second["gone"], second["edited"], page["writing"]["edited"]), (0, [], False))
-        self.assertEqual((page["version"], page["summary"], page["intent"]),
-                         (2, "It works.", [{"text": "Make it work", "turns": ["t1"]}]))
+        self.assertEqual((page["version"], page["summary"], page["design"], page["intent"]),
+                         (2, "It works.", None, [{"text": "Make it work", "turns": ["t1"]}]))
 
     def test_no_text(self):
         self.turns(1, 2)

@@ -1,5 +1,4 @@
 import {useState} from 'react';
-import {Button} from '@astryxdesign/core/Button';
 import {Heading} from '@astryxdesign/core/Heading';
 import {HStack} from '@astryxdesign/core/HStack';
 import {Link} from '@astryxdesign/core/Link';
@@ -9,7 +8,7 @@ import {VStack} from '@astryxdesign/core/VStack';
 import {noReplyReason} from './lib/archive.js';
 import {count, formatDays, formatMoment} from './lib/format.js';
 import {conversation, goneText, highlightAuthor, mainChange, turnsText} from './lib/highlights.js';
-import {FileChanges, FileChips, Message, Panel, Path, PromptRefs, Signals, TurnTokens} from './parts.jsx';
+import {FileChanges, FileChips, Message, Panel, PromptRefs, Signals, TurnTokens} from './parts.jsx';
 
 // Several messages share this page, so each shows less at first than on its own page.
 const MESSAGE_LIMIT = 1500;
@@ -42,22 +41,7 @@ function Exchange({turn, skipped, selected, onSelect}) {
   );
 }
 
-/** The way up, and the buttons to the highlights beside this one. */
-export function HighlightPath({archive, highlight, onStep}) {
-  const previous = archive.highlights[highlight.index - 1];
-  const next = archive.highlights[highlight.index + 1];
-  return (
-    <HStack gap={3} align="center" justify="between" wrap="wrap">
-      <Path repo={archive.repo} branch={{name: archive.branch.name, href: archive.href}}>{`Highlight ${highlight.number}`}</Path>
-      <HStack gap={2}>
-        {previous ? <Button size="sm" label="Previous highlight" href={previous.href} onClick={onStep}>Previous</Button> : null}
-        {next ? <Button size="sm" label="Next highlight" href={next.href} onClick={onStep}>Next</Button> : null}
-      </HStack>
-    </HStack>
-  );
-}
-
-export function HighlightPage({archive, highlight, isOldLink, onStep}) {
+export function HighlightPage({archive, highlight, isOldLink}) {
   const {highlights} = archive;
   const {turns, files} = highlight;
   const facts = [
@@ -79,7 +63,6 @@ export function HighlightPage({archive, highlight, isOldLink, onStep}) {
   return (
     <VStack gap={6}>
       <VStack gap={3}>
-        <HighlightPath archive={archive} highlight={highlight} onStep={onStep} />
         <HStack gap={3} align="center" wrap="wrap">
           <Heading level={1} id="page-title" tabIndex={-1} className="written">{highlight.title}</Heading>
           {highlight.pinned ? <Token size="sm" color="gray" label="Pinned by you" /> : null}
@@ -97,7 +80,7 @@ export function HighlightPage({archive, highlight, isOldLink, onStep}) {
           <Signals signals={highlight.signals} />
         </section>
       ) : null}
-      {/* A new highlight starts fresh here, while Previous and Next above keep their focus. */}
+      {/* A new highlight starts fresh here, while the bar above keeps its focus. */}
       <section className="columns" key={highlight.id}>
         <Panel title="Conversation">
           {conversation(highlight).map(({turn, skipped}) => <Exchange key={turn.id} turn={turn} skipped={skipped} selected={selected} onSelect={select} />)}

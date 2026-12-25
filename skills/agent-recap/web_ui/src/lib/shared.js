@@ -72,15 +72,6 @@ export function sharedNote({branch: {shared}, highlights}) {
   ].filter(Boolean).join(' ');
 }
 
-/** One line for a branch that has text of its own and a shared file too, or ''. */
-export function alsoShared({branch: {shared}, isShared}) {
-  if (!shared || isShared) return '';
-  const other = shared.committed === false
-    ? `There is also a recap of this branch in ${UNCOMMITTED}`
-    : `A recap of this branch was also ${withDate(sharedBy(shared.by).replace('S', 's'), shared.at)}`;
-  return `${other}. This page shows the one made on this machine.`;
-}
-
 /** Prompts recorded here, where nobody has written them up and shared text stands in. */
 export function ownPromptsText({isShared, turns}) {
   if (!isShared || !turns.length) return '';

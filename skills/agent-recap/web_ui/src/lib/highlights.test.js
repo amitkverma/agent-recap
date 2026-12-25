@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import test from 'node:test';
 import {buildArchive} from './archive.js';
 import {
-  authorText, conversation, editedText, goneText, highlightAuthor, mainChange, runsOf, turnRefs, turnsText, writingStatus,
+  conversation, editedText, goneText, highlightAuthor, mainChange, runsOf, turnRefs, turnsText, writingStatus,
 } from './highlights.js';
 
 const sample = () => JSON.parse(fs.readFileSync(new URL('../sample-data.json', import.meta.url), 'utf8'));
@@ -111,24 +111,19 @@ test('says how many prompts were skipped inside a conversation', () => {
   assert.deepEqual(conversation(highlight).map(({turn, skipped}) => [turn.id, skipped]), [['t1', 0], ['t2', 0], ['t6', 3]]);
 });
 
-test('says when a branch is not summarised, behind or up to date', () => {
+test('says when a branch is not summarised yet', () => {
   const written = {summary: 'Done.'};
   const at = (writing, rest) => writingStatus(branchOf(3, {writing, ...rest}));
   assert.equal(at(undefined).text, 'Not summarised yet');
   assert.match(at({state: 'none', covered: 0, of: 0}).detail, /No prompt here/);
-  assert.equal(at({state: 'behind', covered: 40, of: 52}, written).text, 'Covers 40 of 52 prompts');
-  // The counts can agree while a covered prompt has been replaced by a new one.
-  assert.equal(at({state: 'behind', covered: 3, of: 3}, written).text, 'Behind the latest prompts');
-  assert.equal(at({state: 'current', covered: 3, of: 3}, written).state, 'current');
+  assert.equal(at({state: 'behind', covered: 1, of: 3}, written).state, 'written');
   assert.equal(writingStatus(buildArchive({version: 2, branch: {name: 'b'}})), null);
 });
 
-test('shows the sample as written but behind', () => {
+test("ties the sample's highlights to its prompts", () => {
   const archive = buildArchive(sample());
-  assert.equal(writingStatus(archive).text, 'Covers 13 of 15 prompts');
   assert.equal(archive.highlights.length, 4);
   assert.equal(turnsText(archive.highlights[1].turns), 'Prompts 5–6, 9');
-  assert.match(writingStatus(archive).detail, /1 more isn't counted/);
   assert.deepEqual(archive.highlights.map((highlight) => highlight.gone), [0, 0, 0, 1]);
 });
 
@@ -156,19 +151,6 @@ test('marks text the user changed, and takes older data as unchanged', () => {
   assert.doesNotMatch(highlightAuthor(highlights[3]), /agent/);
 });
 
-test("dates the user's summary by their change, and says when later prompts passed it by", () => {
-  const written_at = '2026-11-09T12:00:00Z';
-  const summary_at = '2026-11-03T12:00:00Z';
-  const text = (writing, summary = 'S') => authorText({writing: {written_at, ...writing}, summary});
-  assert.match(text({}), /^Written by an agent .*, Nov 9, /);
-  assert.match(text({edited: true, summary_at, summary_behind: 0}), /^You changed the summary, Nov 3, [^.]*\. An agent wrote the rest .*Nov 9, /);
-  assert.match(text({edited: true, summary_at, summary_behind: 1}), /1 later prompt isn't reflected in it\./);
-  assert.match(text({edited: true, summary_at, summary_behind: 3}), /3 later prompts aren't reflected in it\./);
-  // Older data has neither field. The agent's date must not stand in for the user's.
-  assert.match(text({edited: true}), /^You changed the summary\. An agent/);
-  assert.match(text({edited: true}, ''), /^Written by an agent/);
-});
-
 test('says the user stopped a prompt only for that signal', () => {
   const {highlights: [{signals}]} = branchOf(2, {
     highlights: [{id: 'a', title: 'A', turns: ['t1', 't2'], signals: [{kind: 'ended_early', turn: 't1'}, {kind: 'stopped', turn: 't2'}]}],
@@ -176,12 +158,4 @@ test('says the user stopped a prompt only for that signal', () => {
   assert.deepEqual(signals.map(({text, recorded, turns}) => [text, recorded, turns[0].id]), [
     ['You stopped it', true, 't2'], ['Ended before finishing', true, 't1'],
   ]);
-});
-
-test('explains the prompt count only when some prompts are left out of a count it shows', () => {
-  const detail = (writing) => writingStatus(branchOf(3, {summary: 'S', writing})).detail;
-  assert.match(detail({state: 'behind', covered: 1, of: 2, left_out: 2}), /2 more aren't counted/);
-  assert.doesNotMatch(detail({state: 'behind', covered: 1, of: 3, left_out: 0}), /counted/);
-  assert.doesNotMatch(detail({state: 'behind', covered: 1, of: 3}), /counted/);
-  assert.equal(detail({state: 'current', covered: 2, of: 2, left_out: 1}), '');
 });

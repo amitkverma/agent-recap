@@ -47,12 +47,6 @@ test('links Turns and commits both ways, including one Turn in two commits', () 
   assert.equal(whereItWent(split), `In ${split.commits[0].short}, ${split.commits[1].short}`);
 });
 
-test('lists unmatched Turns under their commit, or apart when there is none', () => {
-  const archive = buildArchive(sample());
-  assert.deepEqual(archive.commits[1].nearby.map((turn) => turn.id), ['turn-05']);
-  assert.deepEqual(archive.loose.map((turn) => turn.id), ['turn-12', 'turn-13', 'turn-14', 'turn-15', 'turn-16']);
-});
-
 test('drops links to commits that are gone', () => {
   const data = sample();
   data.turns[1].commits = ['rewritten'];

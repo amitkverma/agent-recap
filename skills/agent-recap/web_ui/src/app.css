@@ -4,7 +4,7 @@
 html {
   background: var(--color-background-surface);
   /* Keeps focused rows clear of the timeline fixed to the bottom. */
-  scroll-padding-block: var(--spacing-4) 200px;
+  scroll-padding-block: calc(var(--path-height) + var(--spacing-4)) 160px;
 }
 
 .app {
@@ -15,6 +15,7 @@ html {
 
 :root {
   --top-height: 52px;
+  --path-height: 48px;
 }
 
 .top {
@@ -166,7 +167,7 @@ html {
 /* The change stays beside the conversation while that scrolls. */
 .beside {
   position: sticky;
-  inset-block-start: var(--spacing-4);
+  inset-block-start: calc(var(--path-height) + var(--spacing-4));
 }
 
 .beside .diff { max-height: 46vh; }
@@ -616,8 +617,8 @@ html {
 /* Timeline */
 
 .timeline {
-  --commit-row: 10px;
-  --point-row: 28px;
+  --commit-row: 4px;
+  --point-row: 24px;
   --date-row: 18px;
   --date-rows: 1;
   position: sticky;
@@ -625,8 +626,8 @@ html {
   inset-block-end: 0;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--spacing-2);
-  padding: var(--spacing-3) var(--spacing-8);
+  gap: var(--spacing-1);
+  padding: var(--spacing-2) var(--spacing-8);
   border-block-start: var(--border-width) solid var(--color-border-emphasized);
   background: var(--color-background-surface);
 }
@@ -649,6 +650,94 @@ html {
   overflow-x: auto;
   overscroll-behavior-x: contain;
   scrollbar-width: thin;
+}
+
+/* The way here, always in sight over a branch's pages. */
+.path-bar {
+  position: sticky;
+  z-index: 3;
+  inset-block-start: 0;
+  border-block-end: var(--border-width) solid var(--color-border);
+  background: var(--color-background-surface);
+}
+
+.path-inner {
+  display: flex;
+  gap: var(--spacing-3);
+  align-items: center;
+  box-sizing: border-box;
+  max-width: 1440px;
+  height: calc(var(--path-height) - 1px);
+  margin-inline: auto;
+  padding-inline: var(--spacing-8);
+}
+
+.path-steps {
+  display: flex;
+  flex: none;
+  gap: var(--spacing-1);
+}
+
+.path {
+  flex: 1;
+  min-width: 0;
+}
+
+.path ol {
+  flex-wrap: nowrap;
+}
+
+.path li {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.path li > :is(a, [aria-current]) {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+/* The last one says where this is, so the others give way first. */
+.path li:last-child {
+  flex-shrink: 0;
+  max-width: 65%;
+}
+
+.crumb {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  min-width: 0;
+}
+
+.crumb-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.crumb-number {
+  flex: none;
+  min-width: 18px;
+  border-radius: var(--radius-full);
+  background: var(--color-text-blue);
+  color: var(--color-background-surface);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 18px;
+  text-align: center;
+}
+
+.path-position {
+  flex: none;
+  padding: 2px var(--spacing-2);
+  border-radius: var(--radius-full);
+  background: var(--color-background-blue);
+  color: var(--color-text-blue);
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  white-space: nowrap;
 }
 
 /* One column per prompt. Highlights sit in the first row, over the prompts they cover. */
@@ -725,7 +814,7 @@ html {
 }
 
 @container (max-width: 72px) {
-  .span-title { display: none; }
+  .timeline .span .span-label .span-title { display: none; }
   .span-label { width: auto; justify-content: center; }
 }
 
@@ -734,6 +823,29 @@ html {
   align-self: center;
   margin-inline: 12px;
   border-block-start: 2px dashed var(--color-border-blue);
+}
+
+/* Zoomed out: titles too long for their bar, then the bars, then the line. */
+.points:not(.strip) .track { padding-block-end: 0; grid-template-rows: calc(var(--title-rows) * 38px) auto auto; }
+.points .span,
+.points .join { grid-row: 2; }
+.points .slot { grid-row: 3; }
+.points .span { z-index: 1; }
+
+.points:not(.strip) .span {
+  display: flex;
+  height: var(--bar);
+  align-items: center;
+  line-height: 16px;
+}
+
+.points:not(.strip) .span-label { align-items: baseline; }
+
+.points:not(.strip) .span-title {
+  display: -webkit-box;
+  white-space: normal;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 
 .timeline:has(.date.row-1) { --date-rows: 2; }
@@ -826,8 +938,7 @@ html {
 /* A highlight: its title over the line, a thin stem, and its number on the line. */
 .milestone {
   position: relative;
-  grid-row: 1;
-  height: 76px;
+  grid-row: 1 / span 2;
   color: inherit;
   text-decoration: none;
   /* Only the title and the point take the mouse. */
@@ -841,18 +952,19 @@ html {
 .milestone::before {
   content: '';
   position: absolute;
-  inset-block: 38px calc(-1 * var(--spacing-1) - var(--commit-row));
+  /* From behind the bar, or from the title over it. */
+  inset-block: calc(100% - 12px) calc(-1 * var(--spacing-1) - var(--commit-row));
   inset-inline-start: 50%;
   border-inline-start: 1px dashed var(--color-border-emphasized);
 }
 
-.milestone.tier-0::before { inset-block-start: 74px; }
-.milestone.tier--1::before { content: none; }
+.milestone.titled.tier-0::before { inset-block-start: calc(100% - var(--bar) - 6px); }
+.milestone.titled.tier-1::before { inset-block-start: calc(100% - var(--bar) - 44px); }
 
 .milestone-title {
   position: absolute;
   z-index: 1;
-  inset-block-end: 2px;
+  inset-block-end: calc(var(--bar) + 6px);
   display: grid;
   height: 34px;
   align-items: end;
@@ -861,9 +973,10 @@ html {
   font-weight: 500;
   line-height: 17px;
   text-align: center;
+  white-space: normal;
 }
 
-.tier-1 .milestone-title { inset-block-end: 40px; }
+.tier-1 .milestone-title { inset-block-end: calc(var(--bar) + 44px); }
 
 .milestone-point {
   position: absolute;
@@ -891,14 +1004,11 @@ html {
 .milestone.open .milestone-title { font-weight: 700; }
 
 .milestone.open .milestone-point,
-.milestone:hover .milestone-point,
-.milestone:focus-visible .milestone-point {
+.milestone:hover .milestone-point {
   outline: 2px solid currentColor;
   outline-color: var(--color-accent);
   outline-offset: 2px;
 }
-
-.milestone:focus-visible { outline: none; }
 
 .points .point:hover .shape {
   transform: scale(1.25);
@@ -955,6 +1065,24 @@ html {
   transform: translateX(-50%);
 }
 
+.here-tag {
+  position: absolute;
+  z-index: 2;
+  inset-block-start: calc(var(--commit-row) + var(--point-row));
+  border-radius: var(--radius-full);
+  background: var(--color-text-blue);
+  color: var(--color-background-surface);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: var(--date-row);
+  text-align: center;
+}
+
+.strip-date b {
+  margin-inline-end: var(--spacing-2);
+  color: var(--color-text-blue);
+}
+
 .date.row-1 {
   margin-block-start: var(--date-row);
 }
@@ -970,9 +1098,17 @@ html {
   list-style: none;
 }
 
-/* The marks explain themselves on hover, so their key opens on request. */
-.legend:not(.shown) {
-  display: none;
+/* The key keeps to one line, so the timeline is as high with it as with the words shown on hover. */
+.controls .legend {
+  flex: 1;
+  flex-wrap: nowrap;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.toggles {
+  margin-inline-start: auto;
 }
 
 .legend li {
@@ -1411,15 +1547,27 @@ a.lane-mark:hover {
     padding: var(--spacing-5) var(--spacing-4) var(--spacing-8);
   }
 
-  .top-inner {
+  .top-inner,
+  .path-inner {
     padding-inline: var(--spacing-4);
+  }
+
+  .path-position {
+    display: none;
+  }
+
+  /* The logo leads to the repo too, so its crumb can make room. */
+  .path li:first-child:nth-last-child(n + 3) {
+    display: none;
   }
 
   .command-row {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .timeline .legend {
+  /* The bar over the page already says where this is. */
+  .timeline .legend,
+  .points:not(.strip, .small) .preview {
     display: none;
   }
 
@@ -1435,7 +1583,7 @@ a.lane-mark:hover {
     gap: var(--spacing-1);
   }
 
-  .points .preview {
+  .points:not(.small) .preview {
     flex-basis: 100%;
     order: 1;
   }
@@ -1459,4 +1607,303 @@ a.lane-mark:hover {
     transition-duration: 0s !important;
     animation-duration: 0s !important;
   }
+}
+
+.tokens {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.documents {
+  display: grid;
+  gap: var(--spacing-2);
+  margin: 0;
+  font-size: var(--font-size-base);
+}
+
+.documents > div {
+  display: grid;
+  grid-template-columns: 112px minmax(0, 1fr);
+  column-gap: var(--spacing-3);
+  row-gap: var(--spacing-1);
+}
+
+.documents dt {
+  color: var(--color-text-secondary);
+}
+
+.documents dd {
+  grid-column: 2;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Going to a commit keeps its heading and Close button in sight, under the bar on top. */
+.linked .fold {
+  scroll-margin-block-start: calc(var(--path-height) + 72px);
+}
+
+.files-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-3);
+  align-items: start;
+  justify-content: space-between;
+}
+
+/* The timeline's scrolling part, and its last step, which stays in sight beside it. */
+.line {
+  display: flex;
+  align-items: end;
+}
+
+.line[hidden] { display: none; }
+
+.line > .scroller {
+  flex: 1;
+  min-width: 0;
+}
+
+.last-step {
+  position: relative;
+  display: grid;
+  flex: none;
+  width: 132px;
+  color: var(--color-text-blue);
+  font-size: var(--font-size-sm);
+  text-align: center;
+  text-decoration: none;
+}
+
+.last-label {
+  display: grid;
+  height: var(--bar, 24px);
+  place-content: center;
+  grid-auto-flow: column;
+  border: var(--border-width) solid currentColor;
+  border-radius: var(--radius-inner);
+  font-weight: 600;
+  white-space: pre;
+}
+
+.last-step:hover .last-label { background: var(--color-background-blue); }
+
+.last-step.open .last-label {
+  border-color: var(--color-text-blue);
+  background: var(--color-text-blue);
+  color: var(--color-background-surface);
+}
+
+.last-step:focus-visible {
+  border-radius: var(--radius-inner);
+  outline: var(--focus-outline-width) solid var(--focus-outline-color);
+}
+
+/* The line runs on into its end point. */
+.last-point {
+  position: relative;
+  height: var(--point-row);
+  margin-block-start: calc(var(--commit-row) + var(--spacing-1));
+}
+
+.last-point::before {
+  content: '';
+  position: absolute;
+  inset-block-start: calc(50% - 1px);
+  inset-inline: -16px 50%;
+  height: 2px;
+  background: var(--color-border-emphasized);
+}
+
+.last-point::after {
+  content: '';
+  position: absolute;
+  inset: calc(50% - 8px) auto auto calc(50% - 8px);
+  width: 16px;
+  height: 16px;
+  box-sizing: border-box;
+  border: 4px solid currentColor;
+  border-radius: var(--radius-full);
+  background: var(--color-background-surface);
+}
+
+.last-here {
+  position: relative;
+  height: calc(var(--date-row) * var(--date-rows));
+}
+
+.last-here .here-tag {
+  inset: 0 24px auto;
+}
+
+.strip .line,
+.cards .line { align-items: start; gap: var(--spacing-3); }
+
+.strip .last-point,
+.cards .last-point { display: none; }
+
+.cards .last-step { padding-block-start: var(--spacing-1); }
+
+@media (max-width: 600px) {
+  .last-step { width: 72px; }
+  .last-more { display: none; }
+  .last-here .here-tag { inset-inline: -6px 0; }
+}
+
+.requirements {
+  display: grid;
+  gap: var(--spacing-2);
+  margin: 0;
+  padding-inline-start: var(--spacing-5);
+  list-style: disc;
+}
+
+.diagram { margin: 0; }
+
+.diagram-frame {
+  position: relative;
+  overflow-x: auto;
+  padding: var(--spacing-4);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-container);
+}
+
+.diagram-frame > svg {
+  display: block;
+  margin-inline: auto;
+  font-family: inherit;
+}
+
+.diagram-frame:focus-visible {
+  outline: var(--focus-outline-width) solid var(--focus-outline-color);
+}
+
+.diagram figcaption { margin-block-start: var(--spacing-2); }
+
+.shape-line {
+  fill: var(--color-background-surface);
+  stroke: var(--color-text-secondary);
+}
+
+.shape-line.lid { fill: none; }
+.part.outside .shape-line { stroke-dasharray: 4 3; }
+.part.new .shape-line { fill: var(--color-background-green); stroke: var(--color-text-green); }
+.part.changed .shape-line { fill: var(--color-background-blue); stroke: var(--color-text-blue); }
+.part.new .shape-line.lid, .part.changed .shape-line.lid { fill: none; }
+.part-name { fill: var(--color-text-primary); font-size: 13px; font-weight: 600; }
+.part-note { fill: var(--color-text-primary); font-size: 12px; }
+.group rect { fill: var(--color-background-muted); stroke: var(--color-border-emphasized); }
+.group-name { fill: var(--color-text-secondary); stroke: var(--color-background-muted); stroke-width: 5px; paint-order: stroke; font-size: 12px; font-weight: 600; }
+.link { fill: none; stroke: var(--color-text-secondary); stroke-width: 1.5; }
+.arrow { fill: var(--color-text-secondary); }
+.link-back { fill: var(--color-background-surface); }
+.link-text { fill: var(--color-text-primary); font-size: 12px; }
+
+.change-mark {
+  width: 12px;
+  height: 12px;
+  border: var(--border-width) solid var(--color-text-blue);
+  border-radius: 3px;
+  background: var(--color-background-blue);
+}
+
+.change-mark.new {
+  border-color: var(--color-text-green);
+  background: var(--color-background-green);
+}
+
+.module {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--spacing-3);
+  align-items: baseline;
+  white-space: normal;
+}
+
+.module-name { font-family: var(--font-family-code); overflow-wrap: anywhere; }
+.module-text { color: var(--color-text-secondary); }
+
+.interfaces {
+  display: grid;
+  gap: var(--spacing-5);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.interfaces li {
+  display: grid;
+  gap: var(--spacing-2);
+  overflow-wrap: anywhere;
+}
+
+.interface-name { font-family: var(--font-family-code); }
+
+.file-names {
+  display: grid;
+  gap: var(--spacing-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.file-names li {
+  display: flex;
+  gap: var(--spacing-3);
+  justify-content: space-between;
+  overflow-wrap: anywhere;
+}
+
+/* The first steps look like the last one. The line runs through them into the prompts. */
+.first-steps {
+  display: flex;
+  flex: none;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.step { width: 160px; }
+
+.step .last-label {
+  height: 36px;
+  margin-inline-end: var(--spacing-2);
+  overflow: hidden;
+  line-height: 1.3;
+  white-space: normal;
+}
+
+.step .last-point { margin-inline-end: var(--spacing-2); }
+.step .last-point::before { inset-inline: 0 calc(-1 * var(--spacing-2)); }
+.first-steps li:first-child .last-point::before { inset-inline-start: 50%; }
+.step .last-here { margin-inline-end: var(--spacing-2); }
+.step .here-tag { inset-inline: calc(50% - 44px); }
+/* On to the first prompt, past the room at the start of the scrolling part. */
+.first-steps li:last-child .last-point::before { inset-inline-end: calc(-1 * var(--spacing-6)); }
+
+.step-short { display: none; }
+.cards .step { width: 104px; }
+.cards .step-name { display: none; }
+.cards .step-short { display: inline; }
+
+@media (max-width: 1200px) {
+  .step { width: 104px; }
+  .step-name { display: none; }
+  .step-short { display: inline; }
+}
+
+/* Too narrow for one row: the steps go over the line. */
+@media (max-width: 900px) {
+  .line:not([hidden]) { display: grid; grid-template-columns: minmax(0, 1fr) auto; row-gap: var(--spacing-2); }
+  .first-steps { grid-column: 1 / -1; }
+  .first-steps li { flex: 1; }
+  .step,
+  .cards .step { width: auto; }
+  .step .last-label { height: 28px; }
+  .step .last-point,
+  .step .last-here { display: none; }
 }

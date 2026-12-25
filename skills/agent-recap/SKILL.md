@@ -85,7 +85,7 @@ python3 "$SKILL_DIR/recap" change
 python3 "$SKILL_DIR/recap" change --highlight ID --title 'New title'
 ```
 
-On its own it lists each highlight's ID and title; use that to find the one the user means, and ask if two could fit. Besides `--title` it takes `--reason TEXT`, `--pin` ("always keep this one") and `--unpin`. `change --summary TEXT` replaces the summary. For another branch, add `--branch 'NAME'`.
+On its own it lists each highlight's ID and title; use that to find the one the user means, and ask if two could fit. Besides `--title` it takes `--reason TEXT`, `--pin` ("always keep this one") and `--unpin`. `change --summary TEXT` replaces the summary, which is a list of functional requirements, one a line. For another branch, add `--branch 'NAME'`.
 
 Put the user's words and branch names in single quotes, and write a single quote inside them as `'\''`, so that the shell changes nothing in them.
 

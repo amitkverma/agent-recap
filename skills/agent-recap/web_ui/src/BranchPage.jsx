@@ -1,19 +1,24 @@
-import {useMemo, useState} from 'react';
 import {Banner} from '@astryxdesign/core/Banner';
+import {Button} from '@astryxdesign/core/Button';
 import {Heading} from '@astryxdesign/core/Heading';
 import {HStack} from '@astryxdesign/core/HStack';
 import {Icon} from '@astryxdesign/core/Icon';
 import {Link} from '@astryxdesign/core/Link';
 import {Text} from '@astryxdesign/core/Text';
 import {Token} from '@astryxdesign/core/Token';
+import {TreeList} from '@astryxdesign/core/TreeList';
 import {VStack} from '@astryxdesign/core/VStack';
 import {noCommitFilesReason, noCommitsReason, noPromptsNotice, periodText, totals} from './lib/archive.js';
 import {count, formatDays, formatMoment, formatNumber, formatRange} from './lib/format.js';
-import {authorText, editedText, turnsText, writingStatus} from './lib/highlights.js';
-import {branchFiles, isShown, keyExchange} from './lib/story.js';
-import {alsoShared, commitsText, ownPromptsText, sharedFacts, sharedNote} from './lib/shared.js';
+import {editedText, turnsText, writingStatus} from './lib/highlights.js';
+import {branchFiles, filesName, isShown, keyExchange} from './lib/story.js';
+import {commitsText, ownPromptsText, sharedFacts, sharedNote} from './lib/shared.js';
+import {documentRows, needsJira} from './lib/documents.js';
+import {moduleTree} from './lib/modules.js';
+import {emptyText} from './lib/steps.js';
+import {Diagram} from './Diagram.jsx';
 import {Command, Intro} from './Help.jsx';
-import {Changes, FileChanges, FileList, Fold, Panel, Path, PromptLinks, PromptRefs, Signals} from './parts.jsx';
+import {Changes, FileList, Fold, Panel, PromptLinks, PromptRefs, Signals, Summary, ToolsAndSkills} from './parts.jsx';
 
 function Stat({value, label, className}) {
   return (
@@ -60,12 +65,6 @@ function CommitBody({commit, recorded}) {
             : <Text color="secondary" display="block">No recorded prompt matches this commit.</Text>}
         </VStack>
       ) : null}
-      {commit.nearby.length ? (
-        <VStack gap={1}>
-          <Heading level={4}>Earlier prompts with no commit found</Heading>
-          <PromptLinks turns={commit.nearby} />
-        </VStack>
-      ) : null}
       <VStack gap={1}>
         <Heading level={4}>{commit.merge && commit.files.length ? 'Changed by the merge itself' : 'Files changed'}</Heading>
         {commit.cut ? (
@@ -91,10 +90,10 @@ function EventTitle({title, detail, changes}) {
   );
 }
 
-function Story({archive, open, onToggle}) {
+function Story({archive, events = archive.story, open, onToggle}) {
   return (
     <VStack gap={0} className="rows">
-      {archive.story.map(({kind, key, at, commit, change}) => (
+      {events.map(({kind, key, at, commit, change}) => (
         <Fold
           key={key}
           id={key}
@@ -128,7 +127,7 @@ function Story({archive, open, onToggle}) {
   );
 }
 
-/** Who wrote the text and how much of the branch it covers. */
+/** Whose text a shared branch shows, or that there is none yet. */
 function WritingNote({archive, status}) {
   if (status.state === 'shared') {
     const own = ownPromptsText(archive);
@@ -139,36 +138,187 @@ function WritingNote({archive, status}) {
       </VStack>
     );
   }
+  if (status.state !== 'none') return null;
   return (
-    <VStack gap={3}>
-      {status.state === 'none' ? null : <Text type="supporting" display="block" className="written">{authorText(archive)}</Text>}
-      {status.state === 'current' ? null : (
-        <section className="todo">
-          <VStack gap={0.5}>
-            <Text display="block" weight="semibold">{status.text}</Text>
-            <Text type="supporting" display="block">{status.detail}</Text>
-          </VStack>
-          {archive.writing.of === 0 ? null : <Command text="/agent-recap" />}
-        </section>
-      )}
-    </VStack>
+    <section className="todo">
+      <VStack gap={0.5}>
+        <Text display="block" weight="semibold">{status.text}</Text>
+        <Text type="supporting" display="block">{status.detail}</Text>
+      </VStack>
+      {archive.writing.of === 0 ? null : <Command text="/agent-recap" />}
+    </section>
   );
 }
 
-function Intent({items, isShared}) {
+const DocumentName = ({item}) => (item.url
+  ? <Link type="inherit" hasUnderline isExternalLink href={item.url}>{item.name}</Link>
+  : <>{item.name} <Text type="supporting">{item.reason}</Text></>);
+
+/** The documents and tickets behind the branch. Every row stays, so what is missing shows too. */
+function Documents({archive, hasAdrs = true}) {
+  const rows = documentRows(archive)?.filter(({kind}) => hasAdrs || kind !== 'adr');
+  if (!rows) return null;
   return (
-    <Panel title="Intent" hint="What this branch set out to do.">
-      <ul className="overview">
-        {items.map((item, index) => (
-          <li key={index}>
-            <Text>{item.text}</Text>{' '}
-            {isShared ? null : (
-              <Text type="supporting">{item.turns.length ? <PromptRefs turns={item.turns} /> : 'Its prompts are no longer on this page'}</Text>
-            )}
-          </li>
+    <Panel title="Documents" hint="Changed on this branch, or named in its commits and prompts.">
+      <dl className="documents">
+        {rows.map(({kind, label, items, more}) => (
+          <div key={kind}>
+            <dt>{label}</dt>
+            {items.map((item) => <dd key={item.title} title={item.title}><DocumentName item={item} /></dd>)}
+            {more ? <dd><Text type="supporting">and {more} more</Text></dd> : null}
+            {items.length ? null : <dd><Text type="supporting">None found</Text></dd>}
+          </div>
         ))}
-      </ul>
+      </dl>
+      {needsJira(rows) ? (
+        <Text type="supporting" display="block">To link tickets, run <code>git config agent-recap.jira https://your-company.atlassian.net</code> in this repo, then reload.</Text>
+      ) : null}
     </Panel>
+  );
+}
+
+function Adrs({archive}) {
+  const adrs = documentRows(archive)?.find(({kind}) => kind === 'adr');
+  if (!adrs) return null;
+  return (
+    <Panel title="ADRs" hint="Architecture decision records changed on this branch, or named in it.">
+      {adrs.items.length ? (
+        <ul className="requirements">
+          {adrs.items.map((item) => <li key={item.title} title={item.title}><Text><DocumentName item={item} /></Text></li>)}
+          {adrs.more ? <li><Text type="supporting">and {adrs.more} more</Text></li> : null}
+        </ul>
+      ) : <Text color="secondary" display="block">None found.</Text>}
+    </Panel>
+  );
+}
+
+/** Texts that each name the prompts they come from. */
+function Sourced({items, isShared}) {
+  return (
+    <ul className="overview">
+      {items.map((item, index) => (
+        <li key={index}>
+          <Text>{item.text}</Text>{' '}
+          {isShared ? null : (
+            <Text type="supporting">{item.turns.length ? <PromptRefs turns={item.turns} /> : 'Its prompts are no longer on this page'}</Text>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** One part of the design, which says so when there is nothing in it. */
+function Part({archive, title, hint, isEmpty, children}) {
+  return (
+    <Panel title={title} hint={hint}>
+      {isEmpty ? <Text color="secondary" display="block">{emptyText(archive)}</Text> : children}
+    </Panel>
+  );
+}
+
+function moduleRow({id, name, text, status, file, children}) {
+  return {
+    id,
+    label: (
+      <span className="module">
+        <span className="module-name">{name}</span>
+        {text ? <span className="module-text">{text}</span> : null}
+        {status ? <Token size="sm" color={status === 'Deleted' ? 'red' : status === 'New' ? 'green' : 'gray'} label={status} /> : null}
+      </span>
+    ),
+    endContent: file ? <Changes {...file} /> : undefined,
+    isExpanded: true,
+    ...(children.length ? {children: children.map(moduleRow)} : {}),
+  };
+}
+
+/** The changed files as a tree, each with what it is for beside it where the write-up says so. */
+function ModuleChanges({archive}) {
+  const {items, left} = moduleTree(archive);
+  return (
+    <Panel title="Module changes" hint="The files this branch changed, and what the main ones are for.">
+      {items.length ? <TreeList className="modules" density="compact" aria-label="Module changes" items={items.map(moduleRow)} /> : <Text color="secondary" display="block">{noCommitsReason(archive) || 'No files changed.'}</Text>}
+      {left ? <Text type="supporting" display="block">{count(left, 'more file')} changed. <Link type="inherit" hasUnderline href={archive.filesHref}>See them all</Link></Text> : null}
+    </Panel>
+  );
+}
+
+const Interfaces = ({items}) => (
+  <ul className="interfaces">
+    {items.map(({name, text, code}, index) => (
+      <li key={index}>
+        <Heading level={3} className="interface-name">{name}</Heading>
+        <Text display="block">{text}</Text>
+        {code ? <pre className="diff" tabIndex={0} role="region" aria-label={`Code of ${name}`} data-scrolls=""><code>{code}</code></pre> : null}
+      </li>
+    ))}
+  </ul>
+);
+
+const MOST_FILES = 8;
+
+/** The files the branch changed, in short. The last step has every one, with its changes. */
+function FileSummary({archive, stats}) {
+  const files = branchFiles(archive.commits);
+  return (
+    <Panel title="File changes">
+      <div className="stats-row">{stats}</div>
+      {files.length ? (
+        <>
+          <ul className="file-names">
+            {files.slice(0, MOST_FILES).map((file) => (
+              <li key={file.path}>
+                <Text type="code">{file.path}</Text>
+                {isShown(file) ? <Changes {...file} /> : <Text type="supporting">Not shown</Text>}
+              </li>
+            ))}
+          </ul>
+          <div><Button size="sm" label={files.length > MOST_FILES ? `See all ${files.length} files` : 'See the changes'} href={archive.filesHref} /></div>
+        </>
+      ) : <Text color="secondary" display="block">{noCommitsReason(archive) || 'No files changed.'}</Text>}
+    </Panel>
+  );
+}
+
+function RequirementsStep({archive, status}) {
+  const {summary, design} = archive;
+  return (
+    <section className="columns">
+      <VStack gap={6}>
+        <Panel title="Functional requirements" hint="What the product must do after this branch.">
+          {summary ? <Summary text={summary} /> : <Text color="secondary" display="block">No summary.</Text>}
+        </Panel>
+        <Part archive={archive} title="Non-functional requirements" hint="How well it must do it: speed, limits, safety." isEmpty={!design?.quality.length}>
+          <ul className="requirements">{design?.quality.map((text, index) => <li key={index}><Text className="written">{text}</Text></li>)}</ul>
+        </Part>
+        <Documents archive={archive} hasAdrs={false} />
+        <WritingNote archive={archive} status={status} />
+      </VStack>
+      <VStack gap={6}>
+        <Part archive={archive} title="Key decisions" hint="What was chosen, and why." isEmpty={!design?.decisions.length}>
+          <Sourced items={design?.decisions || []} />
+        </Part>
+        <Adrs archive={archive} />
+      </VStack>
+    </section>
+  );
+}
+
+function DesignStep({archive}) {
+  const {design} = archive;
+  const {diagram, architecture, interfaces = []} = design || {};
+  return (
+    <VStack gap={8}>
+      <Part archive={archive} title="Architecture" hint="The main parts, and how work goes from one to the next." isEmpty={!architecture && !diagram}>
+        {diagram ? <Diagram diagram={diagram} /> : null}
+        {architecture ? <Summary text={architecture} /> : null}
+      </Part>
+      <ModuleChanges archive={archive} />
+      <Part archive={archive} title="High-level components and interfaces" hint="What other code calls or depends on." isEmpty={!interfaces.length}>
+        <Interfaces items={interfaces} />
+      </Part>
+    </VStack>
   );
 }
 
@@ -185,36 +335,6 @@ function Excerpt({highlight, isShared}) {
       {prompt ? <span className="prompt"><b>You</b> <span className="clamp">{prompt}</span></span> : null}
       {reply ? <span className="reply"><b>Claude</b> <span className="clamp">{reply}</span></span> : null}
     </span>
-  );
-}
-
-/** What the branch comes to in code: every file, and the changes to the chosen one. */
-function Code({commits, onReveal}) {
-  const files = useMemo(() => branchFiles(commits), [commits]);
-  const [path, setPath] = useState(null);
-  if (!files.length) return null;
-  const file = files.find((item) => item.path === path) || files[0];
-  return (
-    <section className="columns after">
-      <Panel title={files.length === 1 ? 'File changed' : `${formatNumber(files.length)} files changed`}>
-        <ul className="files">
-          {files.map((item) => (
-            <li key={item.path}>
-              <button type="button" className="file" aria-pressed={item === file} onClick={() => setPath(item.path)}>
-                <span>{item.path}</span>
-                {isShown(item) ? <Changes {...item} /> : <Text type="supporting">Not shown</Text>}
-              </button>
-            </li>
-          ))}
-        </ul>
-      </Panel>
-      <Panel title="Changes" key={file.path}>
-        <FileChanges
-          file={file}
-          titleOf={({commit}) => <Link type="inherit" hasUnderline href={commit.href} onClick={() => onReveal([`commit/${commit.hash}`])}>{commit.title || commit.short}</Link>}
-        />
-      </Panel>
-    </section>
   );
 }
 
@@ -262,13 +382,24 @@ function Commits({archive, open, onToggle}) {
         {archive.commits.length ? null : <Text color="secondary" display="block">{noCommitsReason(archive)}</Text>}
         <Story archive={archive} open={open} onToggle={onToggle} />
       </Panel>
-      {archive.loose.length ? (
-        <Panel title="Prompts with no commit found">
-          <PromptLinks turns={archive.loose} />
-        </Panel>
-      ) : null}
       {archive.generatedAt ? <Text type="supporting">Built {formatMoment(archive.generatedAt)}</Text> : null}
     </VStack>
+  );
+}
+
+/** What a link to a commit, or to a change between prompts, leads to on a branch with a story. */
+function Linked({archive, events, open, onToggle}) {
+  const title = events.some((event) => event.kind === 'commit') ? (events.length === 1 ? 'Commit' : 'Commits') : 'Change between prompts';
+  return (
+    <section className="after linked">
+      <VStack gap={2}>
+        <HStack gap={3} align="center">
+          <Heading level={2}>{title}</Heading>
+          <Button size="sm" label="Close" href={archive.storyHref} />
+        </HStack>
+        <Story archive={archive} events={events} open={open} onToggle={onToggle} />
+      </VStack>
+    </section>
   );
 }
 
@@ -288,76 +419,81 @@ function Unrecorded({notice, canRecord}) {
   );
 }
 
-export function BranchPage({archive, open, onToggle, onReveal, missingTarget}) {
-  const {branch, commits, counts, summary, intent, highlights, isShared} = archive;
+/** A branch nobody wrote up is one page. A written one is told in steps, and `step` is the one to show. */
+export function BranchPage({archive, step, open, onToggle, linked, missingTarget}) {
+  const {branch, counts, intent, highlights, isShared} = archive;
   const notice = noPromptsNotice(archive);
   const status = writingStatus(archive);
-  const isWritten = Boolean(status) && status.state !== 'none';
   const facts = [
     branch.owner,
     branch.base && `from ${branch.base}`,
     periodText(archive) || formatRange(branch.started_at, branch.ended_at),
   ].filter(Boolean);
   const stats = counts.commits || counts.prompts ? <Stats counts={counts} /> : null;
-  const also = alsoShared(archive);
   const recovered = branch.recovered && !notice ? (
     <Banner status="info" title="Some sessions were recovered afterwards" description="They come from Claude Code's own logs and may be incomplete." />
   ) : null;
-
-  const head = (
-    <VStack gap={2}>
-      <Path repo={archive.repo}>Branch</Path>
-      <Heading level={1} id="page-title" tabIndex={-1} className="branch-name">{branch.name}</Heading>
-      <Text color="secondary" display="block">{facts.join(' · ')}</Text>
-      {also ? <Text type="supporting" display="block" className="written">{also}</Text> : null}
-    </VStack>
-  );
   const missing = missingTarget ? (
     <Banner status="warning" title="That link points to something not in this recap" description="It may have been rewritten since, or be older than the period shown." />
   ) : null;
 
-  if (!isWritten) {
+  if (!step) {
     return (
       <VStack gap={6}>
       <Intro page="branch" />
       <section className="columns">
         <VStack gap={6}>
-          {head}
+          <VStack gap={2}>
+            <Heading level={1} id="page-title" tabIndex={-1} className="branch-name">{branch.name}</Heading>
+            <Text color="secondary" display="block">{facts.join(' · ')}</Text>
+          </VStack>
           {status ? <WritingNote archive={archive} status={status} /> : null}
           {stats}
+          {/* With nothing to draw a timeline from, its last step needs another way in. */}
+          {counts.files && !archive.turns.length ? <div><Button label={`See ${filesName(counts.files)}`} href={archive.filesHref} /></div> : null}
+          <Documents archive={archive} />
+          <ToolsAndSkills turns={archive.turns} />
           {missing}
           {notice ? <Unrecorded notice={notice} canRecord={!branch.recorded} /> : recovered}
         </VStack>
         <Commits archive={archive} open={open} onToggle={onToggle} />
       </section>
-      <Code commits={commits} onReveal={onReveal} />
       </VStack>
     );
   }
-  // The story in words comes first. Counts and commits follow, for those who want them.
+  // A commit shows only when a link leads to it.
+  const events = archive.story.filter((event) => linked.includes(event.key));
   return (
-    <VStack gap={8}>
+    <VStack gap={6}>
       <Intro page="branch" />
-      <section className="columns">
-        <VStack gap={6}>
-          {head}
-          {missing}
-          <VStack gap={2}>
-            {summary ? <Text size="lg" as="p" display="block" className="written">{summary}</Text> : null}
-            <div className="stats-row">{stats}</div>
-            <WritingNote archive={archive} status={status} />
+      <VStack gap={1}>
+        <Heading level={1} id="page-title" tabIndex={-1}>{step.name}</Heading>
+        <Text color="secondary" display="block">{[branch.name, ...facts].join(' · ')}</Text>
+      </VStack>
+      {missing}
+      {archive.design || isShared || step.page === 'change' ? null : (
+        <section className="todo">
+          <VStack gap={0.5}>
+            <Text display="block" weight="semibold">This recap is from before it had a design</Text>
+            <Text type="supporting" display="block">To add the parts marked “Not written yet”, have it written again. Pinned highlights and your own wording stay.</Text>
           </VStack>
-          {intent.length ? <Intent items={intent} isShared={isShared} /> : null}
-        </VStack>
-        <Highlights highlights={highlights} isShared={isShared} />
-      </section>
-      <Code commits={commits} onReveal={onReveal} />
-      <section className="after">
-        <VStack gap={6}>
-          {recovered}
-          <Commits archive={archive} open={open} onToggle={onToggle} />
-        </VStack>
-      </section>
+          <Command text="/agent-recap start over" />
+        </section>
+      )}
+      {step.page === 'branch' ? <RequirementsStep archive={archive} status={status} /> : null}
+      {step.page === 'design' ? <DesignStep archive={archive} /> : null}
+      {step.page === 'change' ? (
+        <section className="columns">
+          <VStack gap={6}>
+            <FileSummary archive={archive} stats={stats} />
+            {intent.length ? <Panel title="Intent" hint="What this branch set out to do."><Sourced items={intent} isShared={isShared} /></Panel> : null}
+            <ToolsAndSkills turns={archive.turns} />
+            {recovered}
+          </VStack>
+          <Highlights highlights={highlights} isShared={isShared} />
+        </section>
+      ) : null}
+      {events.length ? <Linked archive={archive} events={events} open={open} onToggle={onToggle} /> : null}
     </VStack>
   );
 }

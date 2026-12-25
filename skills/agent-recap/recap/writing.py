@@ -36,7 +36,12 @@ LOOK_CHARS, LOOK_TURNS = 28_000, 10     # what one shell command can show an age
 BRIEF_SECONDS = 2 * 60 * 60     # an unused brief older than this was given up
 
 HIGHLIGHTS, INTENTS = 7, 5
-LONGEST = {"title": 80, "reason": 400, "summary": 900, "text": 200}
+QUALITIES, DECISIONS, MODULES, INTERFACES, BOXES, LINKS = 6, 6, 12, 8, 16, 24
+LONGEST = {"title": 80, "reason": 400, "summary": 900, "text": 200, "name": 120, "architecture": 900,
+           "code": 800}
+SHORT = {"box": 60, "note": 80, "group": 60, "label": 40}      # in the diagram
+KINDS, CHANGES = ("step", "decision", "store", "outside"), ("new", "changed")
+LINED = ("summary", "architecture")     # one point a line
 
 # A Turn is a large change with at least LARGE_LINES lines, and LARGE_TIMES the
 # branch's median among Turns that changed files. With fewer than LARGE_FROM such
@@ -82,6 +87,13 @@ _TEXT = {
     "highlights": [{"id": str, "aliases": _TEXTS, "title": str, "reason": str, "turns": _TEXTS,
                     "corrected": _TEXTS, "main": (dict, type(None)), "pinned": bool, "changed": _TEXTS,
                     "released": bool}]}
+# What the page's first two steps say beyond the summary. Texts from before there were steps have none.
+_NAMED = {"name": str, "text": str}
+_DESIGN = {"quality": _TEXTS, "decisions": [{"text": str, "turns": _TEXTS}], "architecture": str,
+           "modules": [_NAMED], "interfaces": [_NAMED]}
+# Designs from before there was a diagram have none.
+_DIAGRAM = {"parts": [{"id": str, "name": str, "text": str, "group": str, "kind": str, "change": str}],
+            "links": [{"from": str, "to": str, "text": str}]}
 _INDEX = {"code": str, "branch": str, "made_at": (int, float), "base": (str, type(None)), "again": bool,
           "refs": {None: str}, "prints": {None: str}, "covers": _TEXTS, "released": _TEXTS}
 
@@ -96,8 +108,13 @@ def _fits(value, shape):
     return isinstance(value, shape)
 
 
+def _whole_design(design):
+    return _fits(design, _DESIGN) and (design.get("diagram") is None or _fits(design["diagram"], _DIAGRAM)) \
+        and all(isinstance(item.get("code", ""), str) for item in design["interfaces"])
+
+
 def _whole_text(text):
-    return _fits(text, _TEXT) and all(
+    return _fits(text, _TEXT) and (text.get("design") is None or _whole_design(text["design"])) and all(
         item["turns"] and (item["main"] is None or _fits(item["main"], {"turn": str, "path": str}))
         for item in text["highlights"])
 
@@ -179,11 +196,15 @@ def for_page(text, turns):
         return {"writing": {"state": "none", "written_at": None, "covered": 0, "of": len(due),
                             "left_out": len(turns) - len(due), "edited": False,
                             "summary_at": None, "summary_behind": 0},
-                "summary": None, "intent": None, "highlights": []}
+                "summary": None, "design": None, "intent": None, "highlights": []}
     covered = sum(covers.get(turn["id"]) == _print(turn) for turn in due)
     summary_at = text["summary_at"]
     intent = [{"text": item["text"], "turns": [i for i in ids if i in item["turns"]]}
               for item in text["intent"]]
+    design = text.get("design")
+    if design:
+        decisions = [{**item, "turns": [i for i in ids if i in item["turns"]]} for item in design["decisions"]]
+        design = {**design, "decisions": [item for item in decisions if item["turns"]]}
     by_id, large = {turn["id"]: turn for turn in turns}, _large(turns)
     highlights = []
     for item in text["highlights"]:
@@ -206,7 +227,7 @@ def for_page(text, turns):
                         "left_out": len(turns) - len(due), "edited": bool(summary_at),
                         "summary_at": summary_at, "summary_behind": sum(
                             seconds(turn["started_at"]) > seconds(summary_at) for turn in due) if summary_at else 0},
-            "summary": text["summary"], "intent": [item for item in intent if item["turns"]] or None,
+            "summary": text["summary"], "design": design or None, "intent": [item for item in intent if item["turns"]] or None,
             "highlights": highlights}
 
 
@@ -447,6 +468,11 @@ def _existing(refs, text, prints, first, again):
     if not first:
         lines += [_quote({"intent": [item]}) for item in (
             {"text": item["text"], "turns": refs.of(item["turns"])} for item in text["intent"]) if item["turns"]]
+        design = text.get("design")
+        lines.append(_quote({"design": {**design, "decisions": [
+            {"text": item["text"], "turns": refs.of(item["turns"])} for item in design["decisions"]
+            if refs.of(item["turns"])]}}) if design else
+            "It has no \"design\" yet. Write one for the whole branch, using `look` on the covered Turns that matter.")
     shown = [item for item in text["highlights"] if refs.of(item["turns"]) and (not again or _protected(item))]
     latest = None if again else refs.latest(shown)
     note = "the user gave its wording back, so it may be rewritten"
@@ -741,6 +767,17 @@ def _clean(text):
     return " ".join("".join(parts).split()).encode("utf-8", "replace").decode("utf-8")
 
 
+def _clean_lines(text):
+    """The same for a summary, which holds one requirement a line."""
+    return "\n".join(filter(None, map(_clean, text.split("\n"))))
+
+
+def _clean_code(text):
+    """The same for code, which keeps how far each line is set in."""
+    lines = [line.expandtabs(4) for line in text.replace("\r\n", "\n").strip("\n").split("\n")]
+    return "\n".join((" " * (len(line) - len(line.lstrip(" "))) + _clean(line)).rstrip() for line in lines)
+
+
 def _shows(text):
     """Whether any of `text` can be seen."""
     return any(unicodedata.category(c)[0] in "LNPS" and c not in BLANK for c in text)
@@ -772,10 +809,11 @@ class _Check:
 
     def run(self):
         sent = self.sent
-        self.keys(sent, "The JSON", ("summary", "intent", "highlights", "merged", "undone", "brief"))
+        self.keys(sent, "The JSON", ("summary", "design", "intent", "highlights", "merged", "undone", "brief"))
         kept = self.text and self.text["summary_at"]
         summary = self.text["summary"] if kept else self.words(sent, "summary", "")
         intent = self.intent(sent.get("intent"))
+        design = self.design(sent["design"]) if sent.get("design") is not None else self.kept_design()
         highlights = self.highlights()
         if self.problems:
             return None
@@ -786,7 +824,7 @@ class _Check:
         return {"version": 2, "id": secrets.token_hex(8), "brief": self.index["code"],
                 "branch": self.index["branch"],
                 "written_at": _now(), "covers": covers, "summary": summary, "summary_at": kept or None,
-                "intent": intent, "highlights": highlights}
+                "design": design, "intent": intent, "highlights": highlights}
 
     def keys(self, item, where, allowed):
         for key in item:
@@ -801,7 +839,99 @@ class _Check:
         if fault:
             self.problems.append("%s %s" % (name, fault))
             return None
-        return _clean(value)
+        return _clean_lines(value) if key in LINED else _clean(value)
+
+    def kept_design(self):
+        """What was written before, when none is sent."""
+        return self.text.get("design") if self.text and not self.index["again"] else None
+
+    def design(self, sent):
+        if not isinstance(sent, dict):
+            self.problems.append('"design" must be an object with %s.' % ", ".join('"%s"' % key for key in (*_DESIGN, "diagram")))
+            return None
+        self.keys(sent, "Design", (*_DESIGN, "diagram"))
+        return {"quality": [self.words({"text": text}, "text", "Quality %d" % number)
+                            for number, text in self.listed(sent, "quality", QUALITIES, str)],
+                "decisions": [self.aim(item, "Decision %d" % number)
+                              for number, item in self.listed(sent, "decisions", DECISIONS)],
+                "architecture": "" if sent.get("architecture") == "" else self.words(sent, "architecture", "Design"),
+                "diagram": self.diagram(sent),
+                "modules": self.parts(sent, "modules", "Module", MODULES),
+                "interfaces": self.parts(sent, "interfaces", "Interface", INTERFACES, code=True)}
+
+    def diagram(self, sent):
+        """The boxes and arrows of the architecture, or None."""
+        given = sent.get("diagram")
+        if given is None and "diagram" in sent:
+            return None
+        if not isinstance(given, dict):
+            self.problems.append('Design: "diagram" must be null or {"parts": [...], "links": [...]}.')
+            return None
+        self.keys(given, "Diagram", ("parts", "links"))
+        parts, ids = [], set()
+        for number, item in self.listed(given, "parts", BOXES, where="Diagram"):
+            where = "Diagram part %d" % number
+            self.keys(item, where, tuple(_DIAGRAM["parts"][0]))
+            name = item.get("id")
+            if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,30}", name) or name in ids:
+                self.problems.append('%s: "id" must be 1 to 30 letters, digits, "-" or "_", and used once.' % where)
+            else:
+                ids.add(name)
+            for key, known in (("kind", KINDS), ("change", CHANGES)):
+                if item.get(key, known[0]) not in known:
+                    self.problems.append('%s: "%s" must be one of %s, or left out.' % (where, key, ", ".join(known)))
+            parts.append({"id": name, "name": self.short(item, "name", "box", where),
+                          "text": self.short(item, "text", "note", where, True),
+                          "group": self.short(item, "group", "group", where, True),
+                          "kind": item.get("kind", KINDS[0]), "change": item.get("change", "")})
+        links = []
+        for number, item in self.listed(given, "links", LINKS, where="Diagram"):
+            where = "Diagram link %d" % number
+            self.keys(item, where, ("from", "to", "text"))
+            for end in ("from", "to"):
+                if not isinstance(item.get(end), str) or item[end] not in ids:
+                    self.problems.append('%s: "%s" must be the "id" of a part.' % (where, end))
+            links.append({"from": item.get("from"), "to": item.get("to"),
+                          "text": self.short(item, "text", "label", where, True)})
+        if not parts:
+            self.problems.append('Diagram: "parts" is empty. Send null when there is nothing to draw.')
+        return {"parts": parts, "links": links}
+
+    def short(self, item, key, kind, where, optional=False):
+        """A text in the diagram, or "" for one that may be left out."""
+        if optional and item.get(key) in (None, ""):
+            return ""
+        fault = _bad_text(item.get(key), SHORT[kind])
+        if fault:
+            self.problems.append('%s: "%s" %s' % (where, key, fault))
+            return ""
+        return _clean(item[key])
+
+    def parts(self, sent, key, word, most, code=False):
+        found = []
+        for number, item in self.listed(sent, key, most):
+            where = "%s %d" % (word, number)
+            self.keys(item, where, ("name", "text", "code") if code else ("name", "text"))
+            made = {name: self.words(item, name, where) for name in ("name", "text")}
+            if code:
+                made["code"] = _clean_code(self.words(item, "code", where) and item["code"] or "") \
+                    if item.get("code") else ""
+            found.append(made)
+        return found
+
+    def listed(self, sent, key, most, kind=dict, where="Design"):
+        """The items under `key`, numbered, or none after adding to `problems`."""
+        items = sent.get(key)
+        if isinstance(items, list) and len(items) <= most and all(isinstance(item, kind) for item in items):
+            return list(enumerate(items, 1))
+        self.problems.append('%s: "%s" must be a list of at most %d %s. It can be empty.' % (
+            where, key, most, "texts" if kind is str else "objects"))
+        return []
+
+    def aim(self, item, where):
+        """A text and the Turns that show it."""
+        self.keys(item, where, ("text", "turns"))
+        return {"text": self.words(item, "text", where), "turns": self.turns(item, where)}
 
     def intent(self, items):
         if not isinstance(items, list) or not 1 <= len(items) <= INTENTS:
@@ -814,8 +944,7 @@ class _Check:
             if not isinstance(item, dict):
                 self.problems.append('%s must be {"text": "...", "turns": ["P1"]}.' % where)
                 continue
-            self.keys(item, where, ("text", "turns"))
-            found.append({"text": self.words(item, "text", where), "turns": self.turns(item, where)})
+            found.append(self.aim(item, where))
         return found
 
     def turns(self, item, where):
@@ -1078,7 +1207,7 @@ def change(store, branch, highlight=None, title=None, reason=None, pinned=None, 
         elif release:
             text["summary_at"] = None
         if summary is not None:
-            text.update(summary=_clean(summary), summary_at=_now())
+            text.update(summary=_clean_lines(summary), summary_at=_now())
         _store_text(store, text)
     print("The agent may write this again at the next update." if release
           else "Changed. It stays that way when the text is updated.")

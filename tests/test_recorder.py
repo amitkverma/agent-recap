@@ -129,6 +129,15 @@ class RecorderTest(RecapTest):
 class Basics(RecorderTest):
     real = True
 
+    def test_skills_are_named_without_their_arguments(self):
+        self.prompt("t1", "tidy up")
+        for given in ({"skill": "simplify", "args": "private words"}, {"skill": "simplify"}, {"skill": "a b"}, {}):
+            self.tool("t1", "Skill", given)
+        self.stop("t1")
+        turn = self.turn("t1")
+        self.assertEqual((turn["tools"], turn["skills"]), ({"Skill": 4}, {"simplify": 2}))
+        self.assertNotIn("private words", str(turn))
+
     def test_a_turn_from_prompt_to_reply(self):
         head = self.git("rev-parse", "HEAD")
         self.prompt("t1", "change it")

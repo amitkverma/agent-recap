@@ -1,6 +1,7 @@
 import {formatDay} from './format.js';
 import {buildWriting} from './highlights.js';
-import {branchHref, eventHref, highlightHref, promptHref} from './route.js';
+import {stepsOf} from './steps.js';
+import {branchHref, eventHref, highlightHref, promptHref, filesHref} from './route.js';
 
 export const DATA_VERSION = 2;
 
@@ -61,8 +62,6 @@ export function buildArchive(data, id = data.branch.name) {
       files: commit.files || [],
       slot: turnsBefore(turns, commit.at),
       turns: turns.filter((turn) => linked.has(turn.id)),
-      // Prompts that produced none of its lines, listed here only by time.
-      nearby: turns.filter((turn) => turn.under === commit.hash && !linked.has(turn.id)),
     };
   });
   const commitByHash = new Map(commits.map((commit) => [commit.hash, commit]));
@@ -94,13 +93,19 @@ export function buildArchive(data, id = data.branch.name) {
     ...outside.map((change) => ({kind: 'outside', key: `outside/${change.id}`, at: change.to || change.from, slot: change.slot, change})),
   ].map((event) => ({...event, href: eventHref(id, event.key)}));
 
+  const steps = stepsOf(id, {...written, isShared: Boolean(data.branch.shared?.used)});
   return {
     id,
     href: branchHref(id),
+    filesHref: filesHref(id),
+    steps,
+    // Where the highlights are listed, to go back to from one of them.
+    storyHref: steps.at(-1)?.href || branchHref(id),
     branch: data.branch,
     isShared: Boolean(data.branch.shared?.used),
     repo: data.repo?.name || '',
     generatedAt: data.generated_at,
+    documents: data.documents,
     commits,
     turns,
     outside,
@@ -109,7 +114,6 @@ export function buildArchive(data, id = data.branch.name) {
     commitByHash,
     // Commits keep git's order, whatever their dates say; outside changes slot in between.
     story: weave(events),
-    loose: turns.filter((turn) => !turn.commits.length && !turn.under),
     counts: {
       ...totals(commits),
       files: new Set(commits.flatMap((commit) => commit.files.map((file) => file.path))).size,

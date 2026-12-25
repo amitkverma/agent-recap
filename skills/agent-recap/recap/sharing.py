@@ -299,7 +299,7 @@ def _parsed(raw, path):
                 "ended_at": _stamp(data["ended_at"], True),
                 "prompts": _count(data["prompts"]),
                 "tests": None if tests is None else {key: _count(tests[key]) for key in ("passed", "failed")},
-                "summary": _words(data["summary"], writing.LONGEST["summary"]),
+                "summary": _words(data["summary"], writing.LONGEST["summary"], lines=True),
                 "intent": [_words(item, writing.LONGEST["text"])
                            for item in _all(data["intent"], str, writing.INTENTS)],
                 "highlights": highlights, "commits": commits}
@@ -410,7 +410,7 @@ def for_page(shared, commits):
         hashes = list(dict.fromkeys(found[number] for number in item["commits"] if found[number]))
         shown.append({**item, "aliases": [], "turns": [], "signals": [], "main": None, "pinned": False, "edited": [],
                       "gone": 0, "commits": hashes})
-    return {"summary": shared.text["summary"], "intent": [
+    return {"summary": shared.text["summary"], "design": None, "intent": [
         {"text": text, "turns": []} for text in shared.text["intent"]] or None, "highlights": shown}
 
 
@@ -525,7 +525,7 @@ class _File:
                 "started_at": min(times, key=seconds, default=None), "ended_at": max(times, key=seconds, default=None),
                 "prompts": len(self.kept),
                 "tests": {key: runs[-1][key] for key in ("passed", "failed")} if runs else None,
-                "summary": self.clean(self.page["summary"], writing.LONGEST["summary"]),
+                "summary": self.clean(self.page["summary"], writing.LONGEST["summary"], lines=True),
                 "intent": [self.clean(item["text"], writing.LONGEST["text"]) for _, item in self.aims],
                 "highlights": [self._highlight(item, numbers) for item in self.highlights],
                 "commits": [{"at": commit["at"], "files": len(work_files(commit["files"])), "lines": lines}
@@ -762,7 +762,7 @@ def _preview(path, content, notes, made):
     tests = content["tests"]
     lines += ["", "Branch: " + content["branch"], _span(content)]
     lines += ["Last test run: %d passed, %d failed" % (tests["passed"], tests["failed"])] if tests else []
-    lines += ["", "Summary: " + content["summary"], "", "Intent:"]
+    lines += ["", "Summary:", *("  " + line for line in content["summary"].split("\n")), "", "Intent:"]
     lines += ["  %s: %s" % (ref, text) for (ref, _), text in zip(made.aims, content["intent"])] or ["  (none)"]
     for number, item in enumerate(content["highlights"], 1):
         lines += ["", "Highlight %d (%s): %s" % (number, item["id"], item["title"]), "  " + item["reason"],

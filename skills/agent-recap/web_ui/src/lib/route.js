@@ -6,6 +6,9 @@ export const encode = (part) => encodeURIComponent(String(part).toWellFormed());
 export const branchHref = (id) => `#/branch/${encode(id)}`;
 export const promptHref = (branch, id) => `${branchHref(branch)}/prompt/${encode(id)}`;
 export const highlightHref = (branch, id) => `${branchHref(branch)}/highlight/${encode(id)}`;
+export const filesHref = (branch) => `${branchHref(branch)}/files`;
+/** `page` is `design` or `change`. The first step is the branch's own page. */
+export const stepHref = (branch, page) => `${branchHref(branch)}/${page}`;
 /** `key` is `commit/<hash>` or `outside/<number>`, a row on the branch's page. */
 export const eventHref = (branch, key) => `${branchHref(branch)}/${key}`;
 
@@ -24,6 +27,7 @@ export function parseRoute(hash = '') {
   }
   if (parts[0] !== 'branch' || !branch) return {page: 'unknown'};
   if (parts.length === 2 || (parts.length === 3 && !kind)) return {page: 'branch', branch, target: null};
+  if (parts.length === 3 && ['design', 'change', 'files'].includes(kind)) return {page: kind, branch};
   if (!Object.hasOwn(PAGES, kind) || !id || parts.length > 4) return {page: 'unknown', branch};
   return PAGES[kind] === 'branch'
     ? {page: 'branch', branch, target: `${kind}/${id}`}

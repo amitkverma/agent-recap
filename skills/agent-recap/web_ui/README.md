@@ -49,6 +49,10 @@ A teammate's branch has no recording here. When they committed a shared file, `b
 
 `src/Help.jsx` has the bar on top, the help, and the box for a first visit, which stays away once closed (`localStorage`). Their words are in `src/lib/help.js`; keep its commands in step with `../SKILL.md`. Every recorded sample branch opens with prompts and highlights that agree with the repo page, and a test checks it.
 
+## The branch's timeline
+
+The line at the bottom has one column per prompt. Each highlight is a numbered point where its first prompt was, with its title above; `placeTitles()` in `src/lib/story.js` keeps titles from touching. A title with no room is left out, but its point stays. "Zoom in to every prompt" shows the words of each prompt and reply instead. `src/lib/story.js` also picks the exchange quoted under each highlight: from the prompt that made its main change, or else the one that changed most.
+
 ## The repo's timeline
 
 `src/lib/repo-timeline.js` works out every place in pixels, and the stylesheet draws to the same sizes. Three things are not strictly to scale: a very short branch is drawn long enough to hold its marks, points stay on the level part of a line, and marks that would touch become one.

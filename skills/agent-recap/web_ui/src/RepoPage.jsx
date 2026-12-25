@@ -13,6 +13,7 @@ import {Token} from '@astryxdesign/core/Token';
 import {VStack} from '@astryxdesign/core/VStack';
 import {count, formatDate, formatNumber} from './lib/format.js';
 import {builtText, countsText, featuredBranch, filterBranches, lastPeriod, noMatchText, olderText, PERIODS, periodName, repoNotices} from './lib/repo.js';
+import {featureName} from './lib/story.js';
 import {Command, Intro} from './Help.jsx';
 import {Panel} from './parts.jsx';
 import {RepoTimeline} from './RepoTimeline.jsx';
@@ -61,8 +62,9 @@ function Featured({title, branch}) {
         <VStack gap={1}>
           <Text type="supporting" display="block" id="featured-title">{title}</Text>
           <HStack gap={2} align="center" wrap="wrap">
-            <Heading level={2} className="branch-name">{branch.name}</Heading>
+            <Heading level={2}>{featureName(branch.name)}</Heading>
             <Token size="sm" color={COLORS[branch.status] || 'gray'} label={branch.statusText} />
+            <Text type="code" color="secondary">{branch.name}</Text>
           </HStack>
         </VStack>
         {summary ? <Text display="block" className="written">{summary}</Text> : !branch.recorded ? null : (
@@ -177,7 +179,7 @@ function RepoBody({repo, list, onList, onDays}) {
       ))}
       {featured ? <Featured {...featured} /> : null}
       {isEmpty ? null : (
-        <Panel title="Timeline" hint="Each line is a branch, from where it left the main branch to where it merged back. The numbers are its highlights. Select a line or a number to open it.">
+        <Panel title="Timeline" hint="What is being built, and by whom. Each line leaves the main branch where the work began and rejoins it when merged. Numbers are highlights.">
           <RepoTimeline repo={repo} />
         </Panel>
       )}

@@ -236,6 +236,13 @@ export function describeBranch(branch) {
   ].filter(Boolean).join(' · ');
 }
 
+/** The same for the eye: its real name, what it is about, and where it stands. */
+export const branchTip = (branch) => [
+  branch.name,
+  branch.summary,
+  [branch.statusText, branch.ownerText, branch.recordedText].join(' · '),
+].filter(Boolean).join('\n');
+
 const mainTotal = (main) => main.total ?? main.commits.length;
 
 /** Main's own page leaves merges out, so the two counts differ. This one says what it counts. */

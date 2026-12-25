@@ -44,7 +44,5 @@ test('steps with the arrow keys and stops at both ends', () => {
 
 test('shows an interrupted Turn as interrupted even when it changed files', () => {
   assert.equal(pointKind({state: 'interrupted', files: [{}]}), 'interrupted');
-  assert.equal(pointKind({state: 'done', files: [{}]}), 'changed');
-  assert.equal(pointKind({state: 'done', files: []}), 'quiet');
-  assert.equal(pointKind({state: 'done', files: [], incomplete: true}), 'incomplete');
+  assert.equal(pointKind({state: 'done', files: [{}]}), 'prompt');
 });

@@ -35,9 +35,5 @@ export function stepSelection(key, index, length) {
   return null;
 }
 
-/** What a Turn's point looks like. */
-export function pointKind(turn) {
-  if (turn.state === 'interrupted') return 'interrupted';
-  if (turn.incomplete) return 'incomplete';
-  return turn.files.length ? 'changed' : 'quiet';
-}
+/** What a Turn's point looks like. Only an early end stands out: the rest is said in words. */
+export const pointKind = (turn) => (turn.state === 'interrupted' ? 'interrupted' : 'prompt');

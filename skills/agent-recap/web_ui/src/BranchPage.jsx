@@ -1,3 +1,4 @@
+import {useMemo, useState} from 'react';
 import {Banner} from '@astryxdesign/core/Banner';
 import {Heading} from '@astryxdesign/core/Heading';
 import {HStack} from '@astryxdesign/core/HStack';
@@ -9,11 +10,10 @@ import {VStack} from '@astryxdesign/core/VStack';
 import {noCommitFilesReason, noCommitsReason, noPromptsNotice, periodText, totals} from './lib/archive.js';
 import {count, formatDays, formatMoment, formatNumber, formatRange} from './lib/format.js';
 import {authorText, editedText, turnsText, writingStatus} from './lib/highlights.js';
+import {branchFiles, isShown, keyExchange} from './lib/story.js';
 import {alsoShared, commitsText, ownPromptsText, sharedFacts, sharedNote} from './lib/shared.js';
 import {Command, Intro} from './Help.jsx';
-import {Changes, FileList, Fold, Panel, Path, PromptLinks, PromptRefs, Signals} from './parts.jsx';
-
-const OVERVIEW_LIMIT = 8;
+import {Changes, FileChanges, FileList, Fold, Panel, Path, PromptLinks, PromptRefs, Signals} from './parts.jsx';
 
 function Stat({value, label, className}) {
   return (
@@ -172,9 +172,55 @@ function Intent({items, isShared}) {
   );
 }
 
+/** A few words of the conversation, so the page tells the story and not only its outline. */
+function Excerpt({highlight, isShared}) {
+  if (isShared) {
+    const [first] = highlight.excerpts;
+    return first ? <span className="said"><span className={first.from}><b>{first.from === 'reply' ? 'Agent' : 'Prompt'}</b> <span className="clamp">{first.text}</span></span></span> : null;
+  }
+  const {prompt, reply} = keyExchange(highlight) || {};
+  if (!prompt && !reply) return null;
+  return (
+    <span className="said">
+      {prompt ? <span className="prompt"><b>You</b> <span className="clamp">{prompt}</span></span> : null}
+      {reply ? <span className="reply"><b>Claude</b> <span className="clamp">{reply}</span></span> : null}
+    </span>
+  );
+}
+
+/** What the branch comes to in code: every file, and the changes to the chosen one. */
+function Code({commits, onReveal}) {
+  const files = useMemo(() => branchFiles(commits), [commits]);
+  const [path, setPath] = useState(null);
+  if (!files.length) return null;
+  const file = files.find((item) => item.path === path) || files[0];
+  return (
+    <section className="columns after">
+      <Panel title={files.length === 1 ? 'File changed' : `${formatNumber(files.length)} files changed`}>
+        <ul className="files">
+          {files.map((item) => (
+            <li key={item.path}>
+              <button type="button" className="file" aria-pressed={item === file} onClick={() => setPath(item.path)}>
+                <span>{item.path}</span>
+                {isShown(item) ? <Changes {...item} /> : <Text type="supporting">Not shown</Text>}
+              </button>
+            </li>
+          ))}
+        </ul>
+      </Panel>
+      <Panel title="Changes" key={file.path}>
+        <FileChanges
+          file={file}
+          titleOf={({commit}) => <Link type="inherit" hasUnderline href={commit.href} onClick={() => onReveal([`commit/${commit.hash}`])}>{commit.title || commit.short}</Link>}
+        />
+      </Panel>
+    </section>
+  );
+}
+
 function Highlights({highlights, isShared}) {
   return (
-    <Panel title="Highlights" hint={highlights.length ? 'The decisions and turning points. Open one for the conversation and code behind it.' : undefined}>
+    <Panel title="How it got here" hint={highlights.length ? 'The highlights: decisions and turning points, in order.' : undefined}>
       {highlights.length ? (
         <ol className="rows plain">
           {highlights.map((highlight) => (
@@ -197,6 +243,7 @@ function Highlights({highlights, isShared}) {
                     {highlight.edited.length ? ` · ${editedText(highlight)}` : ''}
                   </Text>
                 )}
+                <Excerpt highlight={highlight} isShared={isShared} />
                 <Signals signals={highlight.signals} isShort />
               </VStack>
               <Icon icon="chevronRight" size="sm" />
@@ -204,25 +251,6 @@ function Highlights({highlights, isShared}) {
           ))}
         </ol>
       ) : <Text color="secondary" display="block">{isShared ? 'No highlights were shared.' : 'There are no highlights to show for these prompts.'}</Text>}
-    </Panel>
-  );
-}
-
-function CommitTitles({commits, onReveal}) {
-  return (
-    <Panel title="What changed">
-      <ul className="overview">
-        {commits.slice(0, OVERVIEW_LIMIT).map((commit) => (
-          <li key={commit.hash}>
-            <Link color="primary" isStandalone href={commit.href} onClick={() => onReveal([`commit/${commit.hash}`])}>
-              {commit.title || commit.short}
-            </Link>
-          </li>
-        ))}
-      </ul>
-      {commits.length > OVERVIEW_LIMIT ? (
-        <Text type="supporting">and {count(commits.length - OVERVIEW_LIMIT, 'more commit')}</Text>
-      ) : null}
     </Panel>
   );
 }
@@ -271,7 +299,6 @@ export function BranchPage({archive, open, onToggle, onReveal, missingTarget}) {
     periodText(archive) || formatRange(branch.started_at, branch.ended_at),
   ].filter(Boolean);
   const stats = counts.commits || counts.prompts ? <Stats counts={counts} /> : null;
-  const titles = !summary && commits.length ? <CommitTitles commits={commits} onReveal={onReveal} /> : null;
   const also = alsoShared(archive);
   const recovered = branch.recovered && !notice ? (
     <Banner status="info" title="Some sessions were recovered afterwards" description="They come from Claude Code's own logs and may be incomplete." />
@@ -303,6 +330,7 @@ export function BranchPage({archive, open, onToggle, onReveal, missingTarget}) {
         </VStack>
         <Commits archive={archive} open={open} onToggle={onToggle} />
       </section>
+      <Code commits={commits} onReveal={onReveal} />
       </VStack>
     );
   }
@@ -316,19 +344,19 @@ export function BranchPage({archive, open, onToggle, onReveal, missingTarget}) {
           {missing}
           <VStack gap={2}>
             {summary ? <Text size="lg" as="p" display="block" className="written">{summary}</Text> : null}
+            <div className="stats-row">{stats}</div>
             <WritingNote archive={archive} status={status} />
           </VStack>
           {intent.length ? <Intent items={intent} isShared={isShared} /> : null}
-          {titles}
         </VStack>
         <Highlights highlights={highlights} isShared={isShared} />
       </section>
-      <section className="columns after">
+      <Code commits={commits} onReveal={onReveal} />
+      <section className="after">
         <VStack gap={6}>
-          {stats}
           {recovered}
+          <Commits archive={archive} open={open} onToggle={onToggle} />
         </VStack>
-        <Commits archive={archive} open={open} onToggle={onToggle} />
       </section>
     </VStack>
   );

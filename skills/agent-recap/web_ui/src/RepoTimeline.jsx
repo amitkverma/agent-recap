@@ -1,8 +1,9 @@
 import {useLayoutEffect, useMemo, useRef, useState} from 'react';
 import {Text} from '@astryxdesign/core/Text';
 import {count, formatRange} from './lib/format.js';
-import {describeBranch, describeMain, describeMark, lastPeriod, mainText} from './lib/repo.js';
+import {branchTip, describeBranch, describeMain, describeMark, lastPeriod, mainText} from './lib/repo.js';
 import {layoutRepo} from './lib/repo-timeline.js';
+import {featureName, initials} from './lib/story.js';
 import {stepSelection} from './lib/timeline.js';
 
 const LEGEND = {
@@ -18,9 +19,10 @@ const LEGEND = {
 const KEYS = {ArrowUp: 'ArrowLeft', ArrowDown: 'ArrowRight'};
 
 /** The name and one line of facts under a line. The link around it covers the line too. */
-function Label({name, status, detail, left, width}) {
+function Label({name, owner, status, detail, left, width}) {
   return (
-    <span className="lane-label" style={{left, width}}>
+    <span className={owner == null ? 'lane-label' : 'lane-label owned'} style={{left, width}}>
+      {owner == null ? null : <span className="avatar">{initials(owner)}</span>}
       <span className="lane-name">{name}</span>
       <span className="lane-detail">
         {status ? <><span className={`lane-status ${status.kind}`}>{status.text}</span>{' · '}</> : null}
@@ -57,7 +59,7 @@ const Highlights = ({marks, y, onTip}) => marks.map((mark) => (
 // Git allows no colon in a branch name, so this can't be the ID of one.
 const releaseId = (mark) => `release:${mark.items[0].name}`;
 
-function Drawing({repo, layout, onHover, onFocus}) {
+function Drawing({repo, layout}) {
   const {main} = repo;
   const {lines, mainY} = layout;
   // The line under the mouse, or else the one with keyboard focus.
@@ -70,14 +72,14 @@ function Drawing({repo, layout, onHover, onFocus}) {
   const [stop, setStop] = useState(repo.start);
   const tabStop = [stop, main?.id, ids[0]].find((id) => ids.includes(id));
 
-  const stopProps = (id, text) => ({
+  const stopProps = (id, text, about) => ({
     id: `line-${id}`,
     tabIndex: id === tabStop ? 0 : -1,
     'aria-label': text,
-    onMouseEnter: () => { setHovered(id); onHover(text); },
-    onMouseLeave: () => { setHovered(null); onHover(''); },
-    onFocus: () => { setStop(id); setFocused(id); onFocus(text); },
-    onBlur: () => { setFocused(null); onFocus(''); },
+    onMouseEnter: () => { setHovered(id); setTip(about); },
+    onMouseLeave: () => { setHovered(null); setTip(null); },
+    onFocus: () => { setStop(id); setFocused(id); setTip(about); },
+    onBlur: () => { setFocused(null); setTip(null); },
   });
 
   // The one in hand is drawn last, over the lines it crosses.
@@ -117,7 +119,7 @@ function Drawing({repo, layout, onHover, onFocus}) {
                 className="release-chip"
                 style={{left: mark.x, top: layout.releaseY, width: mark.width}}
                 onClick={(event) => event.currentTarget.focus()}
-                {...stopProps(releaseId(mark), describeMark('release', mark.items))}
+                {...stopProps(releaseId(mark), describeMark('release', mark.items), {text: describeMark('release', mark.items), x: mark.x, y: layout.releaseY})}
               >
                 {mark.text}
               </button>
@@ -128,7 +130,7 @@ function Drawing({repo, layout, onHover, onFocus}) {
       <ol className="slots" aria-label="Branches on the timeline">
         {main ? (
           <li>
-            <a className="lane" href={main.href} style={{left: 0, top: mainY - 12, width: layout.width}} {...stopProps(main.id, describeMain(main))}>
+            <a className="lane" href={main.href} style={{left: 0, top: mainY - 12, width: layout.width}} {...stopProps(main.id, describeMain(main), null)}>
               <Label name={main.name} detail={`Main branch · ${mainText(main)}`} left={0} />
             </a>
             {layout.main.commits.map((mark) => <Mark key={mark.x} kind="commit" mark={mark} y={mainY} href={main.href} onTip={setTip} />)}
@@ -149,10 +151,11 @@ function Drawing({repo, layout, onHover, onFocus}) {
                 className="lane"
                 href={branch.href}
                 style={{left, top: y - 12, width: Math.max(line.flatTo, line.tail ?? 0, line.labelAt + line.label) - left}}
-                {...stopProps(branch.id, describeBranch(branch))}
+                {...stopProps(branch.id, describeBranch(branch), {text: branchTip(branch), x: line.labelAt + 20, y, isLeft: true})}
               >
                 <Label
-                  name={branch.name}
+                  name={featureName(branch.name)}
+                  owner={branch.owner || ''}
                   status={{kind: branch.status, text: branch.current ? `Current · ${branch.statusShort}` : branch.statusShort}}
                   detail={branch.ownerText}
                   left={line.labelAt - left}
@@ -171,7 +174,7 @@ function Drawing({repo, layout, onHover, onFocus}) {
           className="tip"
           aria-hidden="true"
           // Near an edge it hangs to the side that has room.
-          style={{left: tip.x, top: tip.y - 14, transform: `translate(${tip.x < 170 ? '-16px' : tip.x > layout.width - 170 ? 'calc(-100% + 16px)' : '-50%'}, -100%)`}}
+          style={{left: tip.x, top: tip.y - 14, transform: `translate(${tip.isLeft && tip.x < layout.width - 330 || tip.x < 170 ? '-16px' : tip.x > layout.width - 170 ? 'calc(-100% + 16px)' : '-50%'}, -100%)`}}
         >
           {tip.text}
         </span>
@@ -198,8 +201,6 @@ let lastWidth = 0;
 export function RepoTimeline({repo}) {
   const box = useRef(null);
   const [width, setWidth] = useState(lastWidth);
-  const [hovered, setHovered] = useState('');
-  const [focused, setFocused] = useState('');
   useLayoutEffect(() => {
     const measure = () => {
       lastWidth = Math.floor(box.current.clientWidth);
@@ -220,7 +221,7 @@ export function RepoTimeline({repo}) {
 
   return (
     <nav className="repo-timeline" aria-label={`Timeline of ${lastPeriod(repo.days)}`}>
-      <span className="preview"><span>{hovered || focused || summary}</span></span>
+      <Text type="supporting" display="block">{summary}</Text>
       {layout ? (
         <ul className="legend shown">
           {kindsIn(repo, layout).map((kind) => (
@@ -229,7 +230,7 @@ export function RepoTimeline({repo}) {
         </ul>
       ) : null}
       <section ref={box}>
-        {layout ? <Drawing repo={repo} layout={layout} onHover={setHovered} onFocus={setFocused} /> : null}
+        {layout ? <Drawing repo={repo} layout={layout} /> : null}
       </section>
     </nav>
   );

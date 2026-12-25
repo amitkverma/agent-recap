@@ -1,4 +1,5 @@
 import {formatDay, formatMonth} from './format.js';
+import {featureName} from './story.js';
 
 /** Sizes in pixels. The stylesheet draws to the same ones. */
 export const EDGE = 16;
@@ -61,9 +62,9 @@ export function assignLanes(spans, gap = GAP) {
 // Letters outside Latin scripts can be twice as wide.
 const letters = (text) => [...text].reduce((sum, letter) => sum + (letter.codePointAt(0) > 0x2e7f ? 2 : 1), 0);
 
-/** Room for a two-line label: a name in the code font over a line of small text. A long name is cut. */
+/** Room for a two-line label beside the owner's initials. A long name is cut. */
 const labelWidth = (name, detail, width) =>
-  Math.ceil(Math.min(Math.max(letters(name) * 8 + 4, letters(detail) * 6.6 + 4), 300, width * 0.72));
+  Math.ceil(Math.min(Math.max(letters(name) * 7.6, letters(detail) * 6.6) + 38, 300, width * 0.72));
 
 /** Midnights to mark, counted back from the end, far enough apart to label. */
 export function dateTicks(from, to, width) {
@@ -113,7 +114,7 @@ export function layoutRepo(repo, width) {
     const [flatFrom, flatTo] = [start + (joins ? bend : 0), end - (returns ? bend : 0)];
     const tail = branch.status === 'quiet' ? right : null;
     const detail = `${branch.statusShort} · ${branch.ownerText}`;
-    const label = labelWidth(branch.name, branch.current ? `Current · ${detail}` : detail, width);
+    const label = labelWidth(featureName(branch.name), branch.current ? `Current · ${detail}` : detail, width);
     const labelAt = between(flatFrom - 2, 0, width - label);
     return {
       branch, highlights, points, inset, start, end, bend, joins, returns, flatFrom, flatTo, tail, label, labelAt,

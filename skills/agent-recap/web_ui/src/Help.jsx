@@ -43,15 +43,15 @@ export function Command({text}) {
 }
 
 /** The three levels, as numbered steps. `page` marks the one the reader is on. */
-function Steps({page}) {
+function Steps({page, isShort = false}) {
   return (
-    <ol className="steps">
+    <ol className={isShort ? 'steps short' : 'steps'}>
       {STEPS.map((step, index) => (
         <li key={step.page} className={step.page === page ? 'here' : undefined} aria-current={step.page === page ? 'step' : undefined}>
           <span className="step-number" aria-hidden="true">{index + 1}</span>
           <span>
-            <Text display="block" weight="semibold">{step.title}{step.page === page ? <span className="step-here"> · you are here</span> : null}</Text>
-            <Text type="supporting" display="block">{step.text}</Text>
+            <Text display="block" weight="semibold">{step.title}</Text>
+            {isShort ? null : <Text type="supporting" display="block">{step.text}</Text>}
           </span>
         </li>
       ))}
@@ -170,14 +170,11 @@ export function Intro({page}) {
   };
   return (
     <section className="intro" ref={box} aria-label="How to use this page">
-      <HStack gap={3} align="center" justify="between" wrap="wrap">
-        <Heading level={2}>See what was built, and why</Heading>
-        <HStack gap={2}>
-          <Button size="sm" variant="ghost" label="Learn more" onClick={() => window.dispatchEvent(new Event(OPEN_HELP))} />
-          <Button size="sm" label="Got it" onClick={close} />
-        </HStack>
+      <Steps page={stepOf(page)} isShort />
+      <HStack gap={2}>
+        <Button size="sm" variant="ghost" label="Learn more" onClick={() => window.dispatchEvent(new Event(OPEN_HELP))} />
+        <Button size="sm" label="Got it" onClick={close} />
       </HStack>
-      <Steps page={stepOf(page)} />
     </section>
   );
 }

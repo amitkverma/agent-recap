@@ -42,8 +42,8 @@ The skill only runs when you call it. You can also ask it for another branch, to
 ### Reading the page
 
 1. **Pick a branch.** On a branch, `/agent-recap` takes you straight to it. On the main branch you get the repo page, with your current or latest branch on top.
-2. **Read its story.** The summary says what the branch became. The highlights are the decisions that shaped it.
-3. **Check the evidence.** Open a highlight or a prompt to see the conversation and the code it changed.
+2. **Read its story.** The summary says what the branch became. The highlights are the decisions that shaped it, each with a few words of the conversation behind it. Below them are the files that changed.
+3. **Check the evidence.** Open a highlight to see the whole conversation, and pick a file to see what changed in it. "Zoom in to every prompt" shows the prompts between the highlights.
 
 Escape goes up one level, and the arrow keys move through prompts and highlights. "How it works" at the top right, or the `?` key, explains the page and lists what you can ask `/agent-recap` to do, ready to copy. The page itself changes nothing.
 

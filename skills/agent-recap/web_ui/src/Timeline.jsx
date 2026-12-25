@@ -9,28 +9,28 @@ import {count, formatDay, formatDays, formatMoment} from './lib/format.js';
 import {turnsText} from './lib/highlights.js';
 import {commitsText, sharedFacts} from './lib/shared.js';
 import {oneLine} from './lib/text.js';
+import {clip, placeTitles} from './lib/story.js';
 import {buildSlots, pointKind} from './lib/timeline.js';
 import {Changes} from './parts.jsx';
 
-const NAMES = {
+const LEGEND = {
   highlight: 'Highlight',
-  changed: 'Changed files',
-  quiet: 'No file changes recorded',
-  incomplete: 'Changes not fully recorded',
-  // One mark for both ways a prompt can end early. The preview says which it was.
-  interrupted: 'Ended before finishing',
+  failing: 'Highlight whose last test run failed',
+  prompt: 'Prompt',
+  interrupted: 'Stopped or ended early',
   commits: 'Commit',
-  outside: 'Changed between prompts, outside the session',
 };
 
-// The legend has little room on a phone.
-const LEGEND = {...NAMES, incomplete: 'Not fully recorded', outside: 'Between prompts'};
+const TITLE_WIDTH = 150;
+const SLOT_WIDTH = 24;
+
+const isFailing = (highlight) => highlight.signals.some((signal) => signal.kind === 'tests_failing');
 
 const describe = (turn) => [
   `Prompt ${turn.number}`,
   formatMoment(turn.started_at),
   endText(turn),
-  turn.incomplete && NAMES.incomplete,
+  turn.incomplete && 'Changes not fully recorded',
   oneLine(turn.prompt).slice(0, 200),
 ].filter(Boolean).join(' · ');
 
@@ -81,12 +81,53 @@ function Span({highlight, isOpen, holdsPrompt, isTabStop, onHover}) {
   );
 }
 
+/** A highlight as a point on the story's line, under its title. It stands where the prompt that began it was. */
+function Milestone({highlight, place, column, isOpen, isTabStop, onHover}) {
+  const {number, title, index, turns} = highlight;
+  const text = describeHighlight(highlight);
+  return (
+    <li className="pieces">
+      <a
+        id={`span-${index}`}
+        className={`milestone${isOpen ? ' open' : ''}${isFailing(highlight) ? ' failing' : ''} tier-${place.tier}`}
+        style={{gridColumn: turns[0].index + 1}}
+        href={highlight.href}
+        data-highlight={index}
+        aria-label={text}
+        aria-current={isOpen ? 'page' : undefined}
+        tabIndex={isTabStop ? 0 : -1}
+        onMouseEnter={() => onHover(text)}
+        onMouseLeave={() => onHover('')}
+        onFocus={() => onHover(text)}
+        onBlur={() => onHover('')}
+      >
+        {place.tier < 0 ? null : (
+          <span className="milestone-title" style={{left: place.left - turns[0].index * column, width: TITLE_WIDTH, textAlign: place.align}}><span className="clamp">{title}</span></span>
+        )}
+        <span className="milestone-point">{number}</span>
+      </a>
+    </li>
+  );
+}
+
+function useWidth(box) {
+  const [width, setWidth] = useState(0);
+  useLayoutEffect(() => {
+    const measure = () => setWidth(box.current.clientWidth);
+    measure();
+    const onResize = new ResizeObserver(measure);
+    onResize.observe(box.current);
+    return () => onResize.disconnect();
+  }, []);
+  return width;
+}
+
 /** The commits, or the outside changes, between two prompts. One mark however many there are. */
 function Mark({kind, events, onHover, onReveal}) {
   if (!events.length) return null;
   const titles = events.map(({commit, change}) => commit
     ? commit.title || commit.short
-    : `${NAMES.outside}, ${count(change.files.length, 'file')}`);
+    : `Changed between prompts, outside the session, ${count(change.files.length, 'file')}`);
   const name = kind === 'commits' ? count(events.length, 'commit') : 'Between prompts';
   const text = `${kind !== 'commits' ? '' : events.length > 1 ? `${name}: ` : 'Commit: '}${titles.join('; ')}`;
   return (
@@ -111,7 +152,10 @@ function Card({turn}) {
   return (
     <span className="prompt-card">
       <Text type="supporting">{turn.number} · {formatMoment(turn.started_at)}</Text>
-      <span className="card-text">{oneLine(turn.prompt).slice(0, 300) || 'Empty prompt'}</span>
+      <span className="said">
+        <span className="prompt"><b>You</b> <span className="clamp">{clip(turn.prompt, 200) || 'Empty prompt'}</span></span>
+        <span className="reply"><b>Claude</b> <span className="clamp">{clip(turn.reply, 200) || 'No reply'}</span></span>
+      </span>
       <Text type="supporting">
         {[endText(turn), turn.state === 'open' && 'In progress', turn.incomplete && files.length > 0 && 'Not fully recorded', whereItWent(turn)].filter(Boolean).join(' · ')}
       </Text>
@@ -121,7 +165,7 @@ function Card({turn}) {
           {files.length > 1 ? <Text type="supporting">+{files.length - 1} more</Text> : null}
           <Changes {...totals(turn.files)} />
         </span>
-      ) : <Text type="supporting">{turn.incomplete ? NAMES.incomplete : NAMES.quiet}</Text>}
+      ) : <Text type="supporting">{turn.incomplete ? 'Changes not fully recorded' : 'No file changes recorded'}</Text>}
     </span>
   );
 }
@@ -172,7 +216,6 @@ function useScroller(scroller, inView, cards) {
 export function Timeline({archive, selected, highlight, lastHighlight, inView, isOpenPage, cards, onCards, onSelect, onSelectHighlight, onReveal}) {
   const slots = useMemo(() => buildSlots(archive), [archive]);
   const [hovered, setHovered] = useState('');
-  const [isKeyShown, setKeyShown] = useState(false);
   const scroller = useRef(null);
   const turn = archive.turns[selected];
   // Shared highlights cover none of these prompts.
@@ -186,13 +229,20 @@ export function Timeline({archive, selected, highlight, lastHighlight, inView, i
     : cards ? `Prompt ${turn.number} of ${archive.turns.length}` : describe(turn);
 
   const target = highlight ? null : turn;
+  const hasEnd = slots.length > archive.turns.length;
+  const width = useWidth(scroller);
+  // As the stylesheet lays the track out: 16 pixels at each side, and columns that share the rest.
+  const column = Math.max(SLOT_WIDTH, (width - 32 - (hasEnd ? SLOT_WIDTH : 0)) / archive.turns.length);
+  const places = useMemo(() => placeTitles(highlights.map((item) => (item.turns[0].index + 0.5) * column), {
+    width: TITLE_WIDTH, total: column * archive.turns.length + (hasEnd ? SLOT_WIDTH : 0), first: highlight?.index,
+  }), [archive, column, highlight]);
 
   const kinds = useMemo(() => {
     const present = new Set(archive.turns.map(pointKind));
     if (highlights.length) present.add('highlight');
     if (archive.commits.length) present.add('commits');
-    if (archive.outside.length) present.add('outside');
-    return Object.keys(NAMES).filter((kind) => present.has(kind));
+    if (highlights.some(isFailing)) present.add('failing');
+    return Object.keys(LEGEND).filter((kind) => present.has(kind));
   }, [archive]);
 
   useScroller(scroller, inView, cards);
@@ -205,17 +255,14 @@ export function Timeline({archive, selected, highlight, lastHighlight, inView, i
         <span className="preview">{hovered || current}</span>
         <HStack gap={2} align="center" wrap="wrap" className="toggles">
           {target && !isOpenPage ? <Button size="sm" label={`Open prompt ${target.number}`} href={target.href}>Open prompt</Button> : null}
-          {cards ? null : (
-            <Button size="sm" variant="ghost" label={isKeyShown ? 'Hide key' : 'Explain marks'} aria-expanded={isKeyShown} onClick={() => setKeyShown(!isKeyShown)} />
-          )}
-          <Button size="sm" label={cards ? 'Show as marks' : 'Show as text'} aria-expanded={cards} onClick={() => onCards(!cards)} />
+          <Button size="sm" label={cards ? 'Zoom out' : 'Zoom in to every prompt'} aria-expanded={cards} onClick={() => onCards(!cards)} />
         </HStack>
       </HStack>
       <section className="scroller" ref={scroller}>
-        <section className="track" style={{'--turns': archive.turns.length, '--end': slots.length > archive.turns.length ? '24px' : '0px'}}>
+        <section className="track" style={{'--turns': archive.turns.length, '--end': hasEnd ? '24px' : '0px'}}>
           {highlights.length ? (
             <ol className="spans" aria-label="Highlights">
-              {highlights.map((item) => (
+              {highlights.map((item) => (cards ? (
                 <Span
                   key={item.id}
                   highlight={item}
@@ -224,20 +271,30 @@ export function Timeline({archive, selected, highlight, lastHighlight, inView, i
                   isTabStop={item.index === lastHighlight}
                   onHover={setHovered}
                 />
-              ))}
+              ) : (
+                <Milestone
+                  key={item.id}
+                  highlight={item}
+                  place={places[item.index]}
+                  column={column}
+                  isOpen={item === highlight}
+                  isTabStop={item.index === lastHighlight}
+                  onHover={setHovered}
+                />
+              )))}
             </ol>
           ) : null}
           <ol className="slots" aria-label="Prompts">
             {slots.map((slot, index) => (
               <li
                 key={slot.turn?.id ?? 'end'}
-                className={`slot${slot.turn ? '' : ' end'}${slot.turn?.highlight ? ' held' : ''}`}
+                className={`slot${slot.turn ? '' : ' end'}${slot.turn?.highlight ? ' held' : ''}${slot.turn && slot.turn.highlight === highlight && highlight ? ' lit' : ''}`}
                 style={{gridColumn: index + 1}}
               >
-                {slot.commits.length || slot.outside.length ? (
+                {slot.commits.length || (cards && slot.outside.length) ? (
                   <span className="marks">
                     <Mark kind="commits" events={slot.commits} onHover={setHovered} onReveal={onReveal} />
-                    <Mark kind="outside" events={slot.outside} onHover={setHovered} onReveal={onReveal} />
+                    {cards ? <Mark kind="outside" events={slot.outside} onHover={setHovered} onReveal={onReveal} /> : null}
                   </span>
                 ) : null}
                 {slot.turn ? (
@@ -266,7 +323,7 @@ export function Timeline({archive, selected, highlight, lastHighlight, inView, i
         </section>
       </section>
       {cards ? null : (
-        <ul className={isKeyShown ? 'legend shown' : 'legend'}>
+        <ul className="legend shown">
           {kinds.map((kind) => <li key={kind}><span className={`shape ${kind}`} />{LEGEND[kind]}</li>)}
         </ul>
       )}
